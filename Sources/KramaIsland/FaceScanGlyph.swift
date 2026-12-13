@@ -58,7 +58,7 @@ struct FaceScanArtwork: View {
             var symbol: String?
 
             switch phase {
-            case .scanning:
+            case .searching, .scanning:
                 let wave = still ? 0.5 : (1 - cos(elapsed * 2 * .pi / 1.55)) / 2
                 scanY = 5 + 22 * wave
                 let acquire = still ? 1 : min(1, elapsed / 0.32)
@@ -69,6 +69,11 @@ struct FaceScanArtwork: View {
                 check = t * t * (3 - 2 * t)
                 frameTint = UI.semanticPositive.opacity(0.72)
                 faceOpacity = max(0, 1 - check * 3)
+            case .cameraMatched:
+                frameTint = blue
+            case .ownerConfirmation:
+                symbol = "touchid"
+                frameTint = blue
             case .multipleFaces:
                 frameTint = UI.semanticWarning
                 symbol = "person.2.fill"

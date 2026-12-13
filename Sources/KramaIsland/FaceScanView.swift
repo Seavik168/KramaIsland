@@ -5,13 +5,14 @@ import SwiftUI
 /// The scan capsule shares its state icon with Settings and the Privacy Shield.
 struct FaceScanView: View {
     @ObservedObject var engine: FaceScanEngine
+    @ObservedObject private var settings = AppSettings.shared
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 5) {
             FaceScanHeader(status: status, progress: visibleProgress, verified: verified) {
-                FaceScanGlyph(engine: engine, size: 29)
+                if settings.faceScanExpanded { FaceScanGlyph(engine: engine, size: 29) }
             }
 
             if engine.phase == .permissionNeeded {
@@ -32,6 +33,7 @@ struct FaceScanView: View {
     }
 
     private var visibleProgress: Double? {
+        if engine.isEnrolling { return engine.enrollProgress }
         if case .scanning = engine.phase { return engine.scanProgress }
         return nil
     }
@@ -42,12 +44,21 @@ struct FaceScanView: View {
     }
 
     private var status: String {
+        if let scene = engine.enrollmentScene {
+            switch scene {
+            case .introduction: return "Set up Face Scan"
+            case .capture: return engine.enrollStatusText
+            case .review: return "Confirm in Settings"
+            case .saving: return "Saving profile…"
+            case .ready: return "Face Scan ready"
+            case .failed: return "Setup incomplete"
+            }
+        }
         switch engine.phase {
-        case .scanning(let message):
-            // The engine can detect a face before it finishes verification.
-            if message == "Face Verified" { return "Checking face…" }
-            if message == "Scanning Face…" { return "Looking for your face…" }
+        case .searching(let message), .scanning(let message):
             return message
+        case .cameraMatched: return "Camera profile matched"
+        case .ownerConfirmation: return "Confirm with macOS"
         case .verified(let detail, _): return detail
         case .notRecognized(let detail, let locking): return locking ? "Locking Mac…" : detail
         case .multipleFaces(let count): return "\(count) faces detected"
@@ -99,7 +110,7 @@ struct FaceScanHeader<Glyph: View>: View {
     }
 }
 
-// MARK: - Full-Screen MacBook Privacy Shield (Unlocked via Face Scan or Touch ID)
+// MARK: - Full-screen Privacy Shield
 
 /// Covers all connected displays with a refined Apple frosted obsidian security shield, sitting
 /// cleanly just below KramaIsland's Dynamic Island so the Face Scan animation remains front & center.
@@ -157,6 +168,7 @@ final class FacePrivacyShieldController {
 
 private struct PrivacyShieldOverlayView: View {
     @ObservedObject var engine: FaceScanEngine
+    @ObservedObject private var settings = AppSettings.shared
     let showControls: Bool
     @State private var now = Date()
     private let clock = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
@@ -194,8 +206,10 @@ private struct PrivacyShieldOverlayView: View {
                     VStack(spacing: 14) {
                         let statusLabel: String = {
                             switch engine.phase {
-                            case .scanning(let t):
+                            case .searching(let t), .scanning(let t):
                                 return t
+                            case .ownerConfirmation: return "Confirm with Touch ID or your password"
+                            case .cameraMatched: return "Camera profile matched"
                             case .verified(let detail, _):
                                 return "\(detail) · Unlocking"
                             case .notRecognized(let detail, _):
@@ -207,7 +221,9 @@ private struct PrivacyShieldOverlayView: View {
                             case .multipleFaces(let count):
                                 return "\(count) Faces Detected"
                             default:
-                                return "Look at camera or press any key to unlock"
+                                return settings.faceScanEnabled && engine.isEnrolled
+                                    ? "Choose Scan Face to unlock"
+                                    : "Use Touch ID or your password to open the shield"
                             }
                         }()
 
@@ -223,16 +239,17 @@ private struct PrivacyShieldOverlayView: View {
                         }
 
                         HStack(spacing: 2) {
-                            shieldBarButton(title: "Scan Face", symbol: "faceid", emphasized: true) {
-                                engine.startScan(reason: .unlockShield)
+                            if settings.faceScanEnabled && engine.isEnrolled {
+                                shieldBarButton(title: "Scan Face", symbol: "faceid", emphasized: true) {
+                                    engine.startScan(reason: .unlockShield)
+                                }
+                                shieldBarDivider
                             }
-                            shieldBarDivider
                             shieldBarButton(title: "Touch ID / Password", symbol: "touchid", emphasized: false) {
-                                engine.authenticateWithTouchID(reason: "Unlock MacBook Privacy Shield")
+                                engine.authenticateWithTouchID(for: .unlockShield)
                             }
                             shieldBarDivider
                             shieldBarButton(title: "Lock Mac", symbol: "lock.fill", emphasized: false) {
-                                engine.dismissPrivacyShield()
                                 QuickSystem.lockScreen()
                             }
                         }

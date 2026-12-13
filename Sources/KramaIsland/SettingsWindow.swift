@@ -50,6 +50,7 @@ final class SettingsWindowController {
             w.center()
             NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
                 IslandState.shared?.setSizePreview(false)
+                FaceScanEngine.shared.cancelSettingsChanges()
             }
             window = w
         }
@@ -93,7 +94,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "Island sizing, startup behavior, global shortcut, window tiling, and appearance."
         case .mouseSound: return "Studio-crafted acoustic feedback for left and right clicks with independent tone control."
-        case .faceScan: return "On-device face verification, Privacy Shield, and Touch ID or password fallback."
+        case .faceScan: return "Unlock the Privacy Shield or private Shade items with Face Scan, Touch ID or your password."
         case .security: return "On-device file threat scanning, persistence guard, remote intrusion monitor, and macOS posture."
         case .modules: return "Live activities, notification capture, volume & battery alerts, and shade widgets."
         case .visibility: return "Display placement, Quiet Mode, breakthrough alerts, and full-screen auto-hide."

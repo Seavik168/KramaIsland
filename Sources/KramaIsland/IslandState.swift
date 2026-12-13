@@ -34,8 +34,19 @@ final class IslandState: ObservableObject {
 
     // Inputs
     @Published var isExpanded = false { didSet { hoverChanged() } }
-    @Published var isLauncherOpen = false { didSet { refreshLayout() } }
-    @Published var isShadeOpen = false { didSet { refreshLayout() } }
+    @Published var isLauncherOpen = false {
+        didSet {
+            if isLauncherOpen { pendingShadeDisplay = nil }
+            refreshLayout()
+        }
+    }
+    @Published var isShadeOpen = false {
+        didSet {
+            if isShadeOpen { pendingShadeDisplay = nil }
+            if oldValue && !isShadeOpen { faceScan.shadeDidClose() }
+            refreshLayout()
+        }
+    }
     @Published var isDragTargeted = false { didSet { refreshLayout() } }
     @Published var query = "" { didSet { launcher.searchFiles(query) } }
     @Published private(set) var apps: [AppEntry] = []
@@ -80,7 +91,13 @@ final class IslandState: ObservableObject {
     @Published private(set) var layout = IslandLayout()
     /// Which display currently owns interactive/expanded states (hover, shade, launcher, drag).
     @Published var activeDisplayID: CGDirectDisplayID = NotchGeometry.activeCursorDisplayID {
-        didSet { if activeDisplayID != oldValue { refreshLayout() } }
+        didSet {
+            if activeDisplayID != oldValue {
+                pendingShadeDisplay = nil
+                faceScan.shadeDidClose()
+                refreshLayout()
+            }
+        }
     }
     /// Display IDs currently hosting a Dynamic Island panel.
     @Published var managedDisplayIDs: [CGDirectDisplayID] = []
@@ -150,13 +167,15 @@ final class IslandState: ObservableObject {
             l.mode = isInteractiveOwner ? .launcher : (ears ? .compact : .collapsed)
         } else if isShadeOpen {
             l.mode = isInteractiveOwner ? .shade : (ears ? .compact : .collapsed)
+        } else if faceScan.enrollmentScene != nil && isInteractiveOwner {
+            l.mode = .faceScan
         } else if isFaceScanVisible {
             l.mode = .faceScan
         } else if isDragTargeted {
             l.mode = isInteractiveOwner ? .expanded : (ears ? .compact : .collapsed)
         } else if securityAlert != nil {
             l.mode = isAlertOwner ? .securityAlert : (ears ? .compact : .collapsed)
-        } else if banner != nil {
+        } else if visibleBanner != nil {
             l.mode = isAlertOwner ? .banner : (ears ? .compact : .collapsed)
         } else if isExpanded {
             l.mode = isInteractiveOwner ? .expanded : (ears ? .compact : .collapsed)
@@ -191,7 +210,7 @@ final class IslandState: ObservableObject {
     let smartTiling = WindowArrangementCoordinator.shared
     let faceScan = FaceScanEngine.shared
     let security = SecurityShieldEngine.shared
-    private var reopenShadeAfterFaceScan = false
+    private var pendingShadeDisplay: CGDirectDisplayID?
     private let battery = BatteryWatcher()
     private let bluetooth = BluetoothWatcher()
     private let downloads = DownloadsWatcher()
@@ -218,7 +237,10 @@ final class IslandState: ObservableObject {
         loadApps()
         bind()
         launcher.actions = quickActions()
-        launcher.clipboardItems = { [weak self] in self?.clipboard.items ?? [] }
+        launcher.clipboardItems = { [weak self] in
+            guard let self, !self.isPrivateContentLocked else { return [] }
+            return self.clipboard.items
+        }
     }
 
     func start() {
@@ -233,6 +255,25 @@ final class IslandState: ObservableObject {
     // MARK: - Wiring
 
     private func bind() {
+        faceScan.$enrollmentScene
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] scene in
+                guard let self else { return }
+                if scene == .introduction {
+                    self.isShadeOpen = false
+                    self.isLauncherOpen = false
+                    NotificationCenter.default.post(name: .notchRecoverPanels, object: nil)
+                }
+                self.refreshLayout()
+            }
+            .store(in: &cancellables)
+        faceScan.shadeAccessChanges.combineLatest(faceScan.$isShieldActive)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.refreshLayout()
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
         mediaController.$nowPlaying
             .receive(on: DispatchQueue.main)
             .sink { [weak self] np in
@@ -337,6 +378,11 @@ final class IslandState: ObservableObject {
         }
         faceScan.onScanStateChanged = { [weak self] active in
             guard let self else { return }
+            if !active || self.faceScan.activeReason != .unlockPrivacy {
+                self.pendingShadeDisplay = nil
+            } else if self.isShadeOpen {
+                self.pendingShadeDisplay = self.activeDisplayID
+            }
             if active {
                 NotificationCenter.default.post(name: .notchRecoverPanels, object: nil)
             }
@@ -350,14 +396,14 @@ final class IslandState: ObservableObject {
                 }
                 self.isFaceScanVisible = active
             }
-            if !active, self.reopenShadeAfterFaceScan {
-                self.reopenShadeAfterFaceScan = false
-                if self.faceScan.isPrivacyUnlocked {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
-                        self?.openShade()
-                    }
-                }
-            }
+        }
+        faceScan.presentShadeForApproval = { [weak self] in
+            guard let self, let display = self.pendingShadeDisplay,
+                  self.activeDisplayID == display, self.managedDisplayIDs.contains(display),
+                  !self.hiddenDisplayIDs.contains(display), !self.faceScan.isShieldActive,
+                  self.isFaceScanVisible, !self.isLauncherOpen, !self.isSmartTilingVisible else { return false }
+            self.openShade(on: display)
+            return self.isShadeOpen
         }
         bluetooth.onEvent = { [weak self] in self?.show($0, when: \.bluetoothEnabled) }
         downloads.onEvent = { [weak self] in self?.show($0, when: \.downloadsEnabled) }
@@ -541,8 +587,14 @@ final class IslandState: ObservableObject {
 
     // MARK: - Notification list
 
+    var isPrivateContentLocked: Bool {
+        faceScan.isShieldActive || (settings.faceScanEnabled && settings.faceScanPrivacyLock && (!isShadeOpen || !faceScan.isPrivacyUnlocked))
+    }
+
+    var visibleBanner: NotchNotification? { isPrivateContentLocked ? nil : banner }
+
     var visibleRecent: [NotchNotification] {
-        guard settings.notificationsEnabled else { return [] }
+        guard !isPrivateContentLocked, settings.notificationsEnabled else { return [] }
         let muted = settings.mutedNotificationAppIDs
         return recent
             .filter {
@@ -583,7 +635,7 @@ final class IslandState: ObservableObject {
     var bannerDuration: TimeInterval { max(2.5, settings.notificationBannerDuration) }
 
     var footerNotification: NotchNotification? {
-        guard settings.notificationsEnabled, let latest, !dismissed.contains(latest.id),
+        guard !isPrivateContentLocked, settings.notificationsEnabled, let latest, !dismissed.contains(latest.id),
               latest.date.timeIntervalSinceReferenceDate > notificationsClearedBefore,
               Date().timeIntervalSinceReferenceDate - latest.date.timeIntervalSinceReferenceDate < Self.recentLifetime else { return nil }
         return latest
@@ -634,10 +686,10 @@ final class IslandState: ObservableObject {
         l.mode = isSmartTilingVisible ? .smartTiling
                : isLauncherOpen ? .launcher
                : isShadeOpen ? .shade
-               : isFaceScanVisible ? .faceScan
+               : (isFaceScanVisible || faceScan.enrollmentScene != nil) ? .faceScan
                : isDragTargeted ? .expanded
                : securityAlert != nil ? .securityAlert
-               : banner != nil ? .banner
+               : visibleBanner != nil ? .banner
                : isExpanded ? .expanded
                : isHelloVisible ? .hello
                : volumeHUDVisible ? .volume
@@ -723,7 +775,6 @@ final class IslandState: ObservableObject {
     }
 
     func triggerFaceScan(reason: FaceScanReason = .manual) {
-        reopenShadeAfterFaceScan = (reason == .unlockPrivacy && isShadeOpen)
         faceScan.startScan(reason: reason)
     }
 
@@ -829,7 +880,7 @@ final class IslandState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.recentLifetime + 1) { [weak self] in
             self?.refreshLayout()
         }
-        guard !isShadeOpen, !isLauncherOpen, !isQuiet else { return }
+        guard !isPrivateContentLocked, !isShadeOpen, !isLauncherOpen, !isQuiet else { return }
 
         if settings.notificationSound {
             NSSound(named: "Pop")?.play()
@@ -899,6 +950,7 @@ final class IslandState: ObservableObject {
     }
 
     func copyOTP(_ code: String, dismissBannerAfter: Bool = false) {
+        guard !isPrivateContentLocked else { return }
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(code, forType: .string)
@@ -911,6 +963,7 @@ final class IslandState: ObservableObject {
     }
 
     func openNotificationURL(_ url: URL, note: NotchNotification) {
+        guard !isPrivateContentLocked else { return }
         NSWorkspace.shared.open(url)
         dismiss(note)
         if banner?.id == note.id { dismissBanner() }
@@ -960,7 +1013,7 @@ final class IslandState: ObservableObject {
 
     /// Shows a notification banner transiently under the notch without inserting synthetic previews into Inbox.
     private func presentBannerOnly(_ note: NotchNotification) {
-        guard settings.notificationsEnabled else { return }
+        guard !isPrivateContentLocked, settings.notificationsEnabled else { return }
         if settings.notificationSound {
             NSSound(named: "Pop")?.play()
         } else {
@@ -980,6 +1033,7 @@ final class IslandState: ObservableObject {
     }
 
     func open(_ note: NotchNotification) {
+        guard !isPrivateContentLocked else { return }
         if let url = AppIconCache.url(for: note.bundleID) {
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
@@ -1141,6 +1195,7 @@ final class IslandState: ObservableObject {
         case .file(let url):
             NSWorkspace.shared.open(url)
         case .clipboard(let item):
+            guard !isPrivateContentLocked else { return }
             clipboard.copy(item)
         case .action(let action):
             action.run()

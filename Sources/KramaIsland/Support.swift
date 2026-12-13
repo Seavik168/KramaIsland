@@ -126,11 +126,12 @@ final class AppSettings: ObservableObject {
     @Pref("mouseSoundMuteWhenQuiet", true) var mouseSoundMuteWhenQuiet: Bool
     // Face Scan (MacBook Biometric Security — On-Device Apple Vision + Keychain)
     @Pref("faceScanEnabled", true) var faceScanEnabled: Bool
+    @Pref("faceScanRequireGesture", false) var faceScanRequireGesture: Bool
+    @Pref("faceScanExpanded", true) var faceScanExpanded: Bool
     @Pref("faceScanOnWake", true) var faceScanOnWake: Bool
     @Pref("faceScanShieldOnSleep", true) var faceScanShieldOnSleep: Bool
     @Pref("faceScanSoundEnabled", true) var faceScanSoundEnabled: Bool
     @Pref("faceScanStrictness", "balanced") var faceScanStrictness: String
-    @Pref("faceScanLivenessEnabled", true) var faceScanLivenessEnabled: Bool
     @Pref("faceScanLockOnIntruder", false) var faceScanLockOnIntruder: Bool
     @Pref("faceScanShoulderAlert", true) var faceScanShoulderAlert: Bool
     @Pref("faceScanTouchIDFallback", true) var faceScanTouchIDFallback: Bool
