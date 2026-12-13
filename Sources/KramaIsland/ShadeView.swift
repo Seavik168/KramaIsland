@@ -52,7 +52,7 @@ struct ShadeContent: View {
     }
 
     private var isPrivateLocked: Bool {
-        settings.faceScanEnabled && settings.faceScanPrivacyLock && !faceScan.isPrivacyUnlocked
+        state.isPrivateContentLocked
     }
 
     private var availableTabs: [ShadeTab] {
@@ -539,7 +539,7 @@ struct ShadeContent: View {
                         Text("Privacy Locked")
                             .font(UI.title(11))
                             .lineLimit(1)
-                        Text("Verify Face Scan to view private items")
+                        Text(faceScan.isEnrolled ? "Scan your face to view private items" : "Confirm with macOS to view private items")
                             .font(UI.body(9.5))
                             .foregroundStyle(UI.secondaryText)
                             .lineLimit(1)
@@ -553,14 +553,12 @@ struct ShadeContent: View {
                         symbol: "faceid",
                         prominent: true,
                         small: true,
-                        help: "Verify your face to unlock Clipboard & Notifications"
+                        help: "Unlock private items for this visit with Face Scan"
                     ) {
                         state.triggerFaceScan(reason: .unlockPrivacy)
                     }
-                    if settings.faceScanTouchIDFallback {
-                        PillButton(title: "Touch ID", symbol: "touchid", small: true, help: "Unlock with Touch ID") {
-                            faceScan.authenticateWithTouchID(reason: "Unlock KramaIsland Shade Privacy")
-                        }
+                    PillButton(title: "Verify", symbol: "touchid", small: true, help: "Confirm with macOS") {
+                        faceScan.authenticateWithTouchID(for: .unlockPrivacy)
                     }
                     Spacer(minLength: 0)
                 }
@@ -573,7 +571,7 @@ struct ShadeContent: View {
                     Text("Private Content Locked")
                         .font(UI.title(11))
                         .lineLimit(1)
-                    Text("Verify Face Scan to view Clipboard & Notifications")
+                    Text(faceScan.isEnrolled ? "Scan your face to view private items" : "Confirm with macOS to view private items")
                         .font(UI.body(9.5))
                         .foregroundStyle(UI.secondaryText)
                         .lineLimit(1)
@@ -581,17 +579,15 @@ struct ShadeContent: View {
                 }
                 Spacer(minLength: 4)
                 HStack(spacing: 5) {
-                    if settings.faceScanTouchIDFallback {
-                        IconButton(symbol: "touchid", size: 22, help: "Unlock with Touch ID") {
-                            faceScan.authenticateWithTouchID(reason: "Unlock KramaIsland Shade Privacy")
-                        }
+                    IconButton(symbol: "touchid", size: 22, help: "Confirm with macOS") {
+                        faceScan.authenticateWithTouchID(for: .unlockPrivacy)
                     }
                     PillButton(
                         title: "Scan Face",
                         symbol: "faceid",
                         prominent: true,
                         small: true,
-                        help: "Verify your face to unlock Clipboard & Notifications"
+                        help: "Unlock private items for this visit with Face Scan"
                     ) {
                         state.triggerFaceScan(reason: .unlockPrivacy)
                     }
@@ -692,6 +688,7 @@ struct ShadeContent: View {
                         item: item,
                         isCopied: copied == item.text,
                         onCopy: {
+                            guard !state.isPrivateContentLocked else { return }
                             clipboard.copy(item)
                             withAnimation(transitionAnimation) { copied = item.text }
                             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {

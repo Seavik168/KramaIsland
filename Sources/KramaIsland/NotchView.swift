@@ -125,7 +125,7 @@ struct NotchView: View {
             switch layout.mode {
             case .banner, .volume, .securityAlert: break    // interactive HUD / banner handles its own taps & buttons
             case .hello: state.dismissHello()
-            case .faceScan: state.faceScan.cancelScan()
+            case .faceScan: if state.faceScan.enrollmentScene == nil { state.faceScan.cancelScan() }
             case .activity:
                 if state.activity?.kind == .update {
                     ActivityCenter.shared.dismiss(id: "update")
@@ -231,7 +231,7 @@ struct NotchView: View {
         case .banner:
             VStack(spacing: 0) {
                 notchClearance(g)
-                if let note = state.banner {
+                if let note = state.visibleBanner {
                     NotificationBannerView(
                         note: note,
                         queueCount: state.bannerQueueCount,
