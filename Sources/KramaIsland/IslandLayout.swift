@@ -88,7 +88,7 @@ struct IslandLayout: Equatable {
         switch mode {
         case .collapsed, .compact: return compactHeightOffset > 6 ? 15 : 11
         case .hello: return 30
-        case .faceScan: return 34
+        case .faceScan: return 22
         case .volume: return 20
         case .activity: return 18
         case .banner: return 18
@@ -122,7 +122,7 @@ struct IslandLayout: Equatable {
         case .hello:
             return min(maxScreenBody, max(w + 136, 336))
         case .faceScan:
-            return min(maxScreenBody, max(w + 54, 242))
+            return min(maxScreenBody, max(w + 76, 268))
         case .volume:
             return min(compactOpen, max(w + 180, 384))
         case .activity:
