@@ -517,16 +517,16 @@ struct SmartTilingIslandView: View {
                 .frame(width: 26, height: 26)
                 .background(UI.controlFill, in: Circle())
             VStack(alignment: .leading, spacing: 1) {
-                Text("Accessibility Required")
+                Text("Window control needed")
                     .font(.system(size: 11.5, weight: .semibold))
-                Text("Enable KramaIsland in Privacy & Security ▸ Accessibility to tile windows.")
+                Text("Allow this app under Privacy & Security ▸ \(Permission.accessibility.title).")
                     .font(UI.body(10))
                     .foregroundStyle(UI.secondaryText)
                     .lineLimit(2)
             }
             Spacer(minLength: 4)
             PillButton(title: "Open Settings", prominent: true, small: true) {
-                AccessibilityPermissionManager.requestAndOpenSettings()
+                Permissions.ask(.accessibility)
                 coordinator.dismissErrorOrPrompt()
             }
             IconButton(symbol: "xmark", size: 20, help: "Dismiss") {
@@ -548,7 +548,7 @@ struct SmartTilingIslandView: View {
             Spacer(minLength: 4)
             if error == .accessibilityPermissionDenied {
                 PillButton(title: "Open Settings", prominent: true, small: true) {
-                    AccessibilityPermissionManager.requestAndOpenSettings()
+                    Permissions.ask(.accessibility)
                     coordinator.dismissErrorOrPrompt()
                 }
             }

@@ -125,31 +125,13 @@ final class VolumeController: ObservableObject {
     /// changes or Settings toggle flips).
     func syncEventTap() {
         let s = AppSettings.shared
-        let wantsTap = started && s.volumeHUDEnabled && s.replaceSystemVolumeHUD
+        let wantsTap = started && s.volumeHUDEnabled && s.replaceSystemVolumeHUD && Permissions.canInterceptKeys
         if wantsTap {
             if tap == nil {
                 startEventTap()
             } else if let tap, !CGEvent.tapIsEnabled(tap: tap) {
                 CGEvent.tapEnable(tap: tap, enable: true)
-                updateInterceptingFlag(true)
-            }
-        } else {
-            stopEventTap()
-        }
-    }
-
-    func rearmTapIfNeeded() {
-        let s = AppSettings.shared
-        guard started, s.volumeHUDEnabled, s.replaceSystemVolumeHUD else {
-            stopEventTap()
-            return
-        }
-        if AXIsProcessTrusted() {
-            if tap == nil {
-                startEventTap()
-            } else if let tap, !CGEvent.tapIsEnabled(tap: tap) {
-                CGEvent.tapEnable(tap: tap, enable: true)
-                updateInterceptingFlag(true)
+                updateInterceptingFlag(CGEvent.tapIsEnabled(tap: tap))
             }
         } else {
             stopEventTap()
@@ -540,7 +522,7 @@ final class VolumeController: ObservableObject {
         }
 
         guard let created else {
-            NSLog("KramaIsland volume: event tap unavailable (Accessibility required to hide native macOS volume HUD)")
+            NSLog("KramaIsland volume: event tap unavailable")
             updateInterceptingFlag(false)
             return
         }
@@ -550,7 +532,7 @@ final class VolumeController: ObservableObject {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         tapSource = source
         CGEvent.tapEnable(tap: created, enable: true)
-        updateInterceptingFlag(true)
+        updateInterceptingFlag(CGEvent.tapIsEnabled(tap: created))
         NSLog("KramaIsland volume: hardware volume key interceptor active (%@ tap)", tapLocation)
     }
 

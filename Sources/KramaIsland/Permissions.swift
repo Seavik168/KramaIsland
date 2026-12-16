@@ -41,8 +41,8 @@ enum Permission: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .accessibility: return "Accessibility"
-        case .fullDiskAccess: return "Full Disk Access"
+        case .accessibility: return Permissions.scopedAccess ? "System & App Protection Override" : "Accessibility"
+        case .fullDiskAccess: return Permissions.scopedAccess ? "Notification history" : "Full Disk Access"
         case .calendar: return "Calendar"
         case .camera: return "Camera"
         case .bluetooth: return "Bluetooth"
@@ -61,7 +61,10 @@ enum Permission: String, CaseIterable, Identifiable {
 
     var purpose: String {
         switch self {
-        case .accessibility: return "Global ⌥ Space hotkey, replaces native macOS volume & notification banners, window snapping, and browser media keys."
+        case .accessibility:
+            return Permissions.scopedAccess
+                ? "Choose the apps you tile and Notification Center for live banners. Key interception is checked separately."
+                : "Global shortcuts, volume keys, notification banners, window snapping and browser media keys."
         case .fullDiskAccess: return "Reads Notification Center's local database to mirror alerts on-device."
         case .calendar: return "Displays your next upcoming meeting and one-click Join link."
         case .camera: return "Powers on-device Face Scan verification, Away Auto-Lock, and Camera Mirror."
@@ -82,7 +85,8 @@ enum Permission: String, CaseIterable, Identifiable {
     /// Whether macOS can show a direct system consent prompt for this permission.
     var hasPrompt: Bool {
         switch self {
-        case .accessibility, .calendar, .camera: return true
+        case .accessibility: return !Permissions.scopedAccess
+        case .calendar, .camera: return true
         case .fullDiskAccess, .bluetooth: return false
         }
     }
@@ -90,6 +94,7 @@ enum Permission: String, CaseIterable, Identifiable {
 
 enum Grant: Equatable {
     case granted
+    case limited       // only selected applications or events
     case denied
     case notAsked      // macOS has never prompted yet
     case unknown       // nothing to test against yet (e.g. no notification store on this Mac)
@@ -113,12 +118,51 @@ enum Permissions {
     /// Hook for the Calendar prompt, set by the owner of the live `CalendarModule`.
     static var calendarRequest: (() -> Void)?
 
+    // On 27.3 the unqualified AX check can mean access to just one app.
+    // Check the actual target at the point of use, including after temporary grants expire.
+    static var scopedAccess: Bool {
+        if #available(macOS 27.3, *) { return true }
+        return false
+    }
+
+    static let notificationCenterID = "com.apple.notificationcenterui"
+
+    static var canInterceptKeys: Bool {
+        scopedAccess ? CGPreflightPostEventAccess() : AXIsProcessTrusted()
+    }
+
+    static func canControl(_ bundleID: String?, prompt: Bool = false) -> Bool {
+        var options: [String: Any] = [:]
+        if prompt { options[kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String] = true }
+        // The macOS ActivityKit module and the targeted AX keys shipped in the 27.3 SDK.
+        #if compiler(>=6.4) && canImport(ActivityKit)
+        if #available(macOS 27.3, *) {
+            let target = bundleID.flatMap { $0.isEmpty ? nil : $0 } ?? (kAXTrustedCheckTargetAllApplications as String)
+            options[kAXTrustedCheckOptionTargetBundleIdentifier as String] = target
+        }
+        #endif
+        return AXIsProcessTrustedWithOptions(options as CFDictionary)
+    }
+
+    static func requestControl(of bundleID: String?) {
+        if !scopedAccess || bundleID?.isEmpty == false {
+            _ = canControl(bundleID, prompt: true)
+        }
+        PrivacyPane.open(PrivacyPane.accessibility)
+    }
+
+    static func controlGrant(allApps: Bool, anyApp: Bool, keys: Bool) -> Grant {
+        if allApps && keys { return .granted }
+        return (anyApp || allApps || keys) ? .limited : .denied
+    }
+
     // MARK: Reading
 
     static func check(_ p: Permission) -> Grant {
         switch p {
         case .accessibility:
-            return AXIsProcessTrusted() ? .granted : .denied
+            if !scopedAccess { return AXIsProcessTrusted() ? .granted : .denied }
+            return controlGrant(allApps: canControl(nil), anyApp: AXIsProcessTrusted(), keys: canInterceptKeys)
         case .fullDiskAccess:
             switch NotificationWatcher.storeAccess() {
             case .ok: return .granted
@@ -152,6 +196,8 @@ enum Permissions {
     /// Reads a permission and remembers the answer, so a grant that disappears is reported as stale.
     static func status(_ p: Permission) -> Status {
         let grant = check(p)
+        // A temporary or folder-specific grant disappearing is not a broken signature.
+        if scopedAccess { return Status(grant: grant, stale: false) }
         let d = UserDefaults.standard
         switch grant {
         case .granted:
@@ -164,7 +210,7 @@ enum Permissions {
                 return Status(grant: grant, stale: true)
             }
             return Status(grant: grant, stale: d.bool(forKey: staleKey(p)))
-        case .notAsked, .unknown:
+        case .limited, .notAsked, .unknown:
             return Status(grant: grant, stale: false)
         }
     }
@@ -221,39 +267,12 @@ enum Permissions {
 
     // MARK: Asking and repairing
 
-    /// Touches standard `SystemPolicyAllFiles`-protected paths so macOS automatically lists
-    /// KramaIsland (toggled Off) in System Settings ▸ Privacy & Security ▸ Full Disk Access.
-    /// Never grants access by itself — the user must still explicitly enable the switch.
-    static func registerForFullDiskAccess() {
-        guard isBundled, check(.fullDiskAccess) == .denied else { return }
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let protectedDirs = [
-            home.appendingPathComponent("Library/Safari"),
-            home.appendingPathComponent("Library/Mail"),
-            home.appendingPathComponent("Library/Messages"),
-            NotificationWatcher.databaseURL.deletingLastPathComponent(),
-        ]
-        for url in protectedDirs {
-            _ = try? FileManager.default.contentsOfDirectory(atPath: url.path)
-        }
-        let protectedFiles = [
-            home.appendingPathComponent("Library/Safari/Bookmarks.plist").path,
-            home.appendingPathComponent("Library/Messages/chat.db").path,
-        ]
-        for path in protectedFiles {
-            let fd = Darwin.open(path, O_RDONLY)
-            if fd >= 0 { Darwin.close(fd) }
-        }
-    }
-
     static func ask(_ p: Permission, openPane: Bool = true) {
         switch p {
         case .accessibility:
-            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            _ = AXIsProcessTrustedWithOptions(options)
+            if !scopedAccess { _ = canControl(nil, prompt: true) }
             if openPane { PrivacyPane.open(p.pane) }
         case .fullDiskAccess:
-            registerForFullDiskAccess()
             if openPane { PrivacyPane.open(p.pane) }
         case .bluetooth:
             if openPane { PrivacyPane.open(p.pane) }
@@ -318,7 +337,7 @@ enum Permissions {
 
     /// Runs once per build identity right after launch to clear stale core TCC entries.
     static func repairAfterLaunchIfNeeded() {
-        guard isBundled else { return }
+        guard isBundled, !scopedAccess else { return }
         let d = UserDefaults.standard
         let previous = d.string(forKey: identityKey)
         d.set(codeIdentity, forKey: identityKey)

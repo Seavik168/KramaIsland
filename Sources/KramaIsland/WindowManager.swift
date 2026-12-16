@@ -281,15 +281,14 @@ final class WindowManager: ObservableObject {
 
     @discardableResult
     func snap(_ zone: WindowSnap, app explicitApp: NSRunningApplication? = nil) -> Bool {
-        guard ensureAccessibility() else { return false }
-        guard let app = explicitApp ?? targetApp,
+        guard let app = explicitApp ?? targetApp, ensureAccess(to: app),
               let window = focusedWindow(for: app.processIdentifier) else {
             return false
         }
         if let current = windowFrame(window) {
             previousFrames[app.processIdentifier] = current
         }
-        let screen = screenFor(window: window)
+        guard let screen = screenFor(window: window) else { return false }
         let gap = CGFloat(AppSettings.shared.windowSnapGap)
         let target = zone.axFrame(in: screen, gap: gap)
         let ok = apply(frame: target, to: window, pid: app.processIdentifier)
@@ -304,8 +303,7 @@ final class WindowManager: ObservableObject {
 
     @discardableResult
     func restore(app explicitApp: NSRunningApplication? = nil) -> Bool {
-        guard ensureAccessibility() else { return false }
-        guard let app = explicitApp ?? targetApp,
+        guard let app = explicitApp ?? targetApp, ensureAccess(to: app),
               let saved = previousFrames[app.processIdentifier],
               let window = focusedWindow(for: app.processIdentifier) else {
             return false
@@ -324,12 +322,14 @@ final class WindowManager: ObservableObject {
     /// Tiles the top N most recently active apps into `preset`'s zones on the active display.
     @discardableResult
     func tile(_ preset: MultiTilePreset) -> Bool {
-        guard ensureAccessibility() else { return false }
         let candidates = tileCandidates(limit: preset.slots.count)
-        guard !candidates.isEmpty else { return false }
+        guard !candidates.isEmpty else {
+            if let app = targetApp { _ = ensureAccess(to: app) }
+            return false
+        }
 
-        let primaryScreen = candidates.first.flatMap { focusedWindow(for: $0.processIdentifier) }.map { screenFor(window: $0) }
-            ?? NotchGeometry.current.screen
+        guard let primaryScreen = candidates.first.flatMap({ focusedWindow(for: $0.processIdentifier) })
+            .flatMap({ screenFor(window: $0) }) ?? NotchGeometry.currentScreen else { return false }
         let gap = CGFloat(AppSettings.shared.windowSnapGap)
 
         var tiledNames: [String] = []
@@ -361,7 +361,6 @@ final class WindowManager: ObservableObject {
     /// Snaps the active project window into a specific `(row, col)` cell of an arbitrary `rows × cols` grid.
     @discardableResult
     func snapToGrid(row: Int, col: Int, rows: Int? = nil, cols: Int? = nil, app explicitApp: NSRunningApplication? = nil) -> Bool {
-        guard ensureAccessibility() else { return false }
         let s = AppSettings.shared
         let totalRows = min(max(rows ?? s.clampedGridRows, 1), 4)
         let totalCols = min(max(cols ?? s.clampedGridColumns, 1), 4)
@@ -371,14 +370,14 @@ final class WindowManager: ObservableObject {
             rows: totalRows,
             cols: totalCols
         )
-        guard let app = explicitApp ?? targetApp,
+        guard let app = explicitApp ?? targetApp, ensureAccess(to: app),
               let window = focusedWindow(for: app.processIdentifier) else {
             return false
         }
         if let current = windowFrame(window) {
             previousFrames[app.processIdentifier] = current
         }
-        let screen = screenFor(window: window)
+        guard let screen = screenFor(window: window) else { return false }
         let gap = CGFloat(s.windowSnapGap)
         let target = cell.axFrame(in: screen, gap: gap)
         let ok = apply(frame: target, to: window, pid: app.processIdentifier)
@@ -394,16 +393,18 @@ final class WindowManager: ObservableObject {
     /// Tiles open project windows (across apps and multi-window apps) into the configured `rows × cols` grid.
     @discardableResult
     func tileCustomGrid(rows: Int? = nil, cols: Int? = nil) -> Bool {
-        guard ensureAccessibility() else { return false }
         let s = AppSettings.shared
         let totalRows = min(max(rows ?? s.clampedGridRows, 1), 4)
         let totalCols = min(max(cols ?? s.clampedGridColumns, 1), 4)
         let slotCount = totalRows * totalCols
 
         let candidates = tileWindowCandidates(limit: slotCount)
-        guard !candidates.isEmpty else { return false }
+        guard !candidates.isEmpty else {
+            if let app = targetApp { _ = ensureAccess(to: app) }
+            return false
+        }
 
-        let primaryScreen = candidates.first.map { screenFor(window: $0.window) } ?? NotchGeometry.current.screen
+        guard let primaryScreen = candidates.first.flatMap({ screenFor(window: $0.window) }) else { return false }
         let gap = CGFloat(s.windowSnapGap)
 
         var cells: [WindowGridCell] = []
@@ -469,7 +470,7 @@ final class WindowManager: ObservableObject {
         }
 
         var perAppWindows: [(app: NSRunningApplication, windows: [AXUIElement])] = []
-        for app in orderedApps {
+        for app in orderedApps where Permissions.canControl(app.bundleIdentifier) {
             let wins = standardWindows(for: app.processIdentifier)
             if !wins.isEmpty { perAppWindows.append((app, wins)) }
         }
@@ -521,7 +522,7 @@ final class WindowManager: ObservableObject {
         var seen = Set<pid_t>()
 
         for app in recentApps where !app.isTerminated && !app.isHidden {
-            guard !seen.contains(app.processIdentifier),
+            guard !seen.contains(app.processIdentifier), Permissions.canControl(app.bundleIdentifier),
                   focusedWindow(for: app.processIdentifier) != nil else { continue }
             seen.insert(app.processIdentifier)
             result.append(app)
@@ -530,7 +531,7 @@ final class WindowManager: ObservableObject {
         // Fallback to any other visible regular apps with open windows.
         for app in NSWorkspace.shared.runningApplications
         where app != NSRunningApplication.current && app.activationPolicy == .regular && !app.isHidden {
-            guard !seen.contains(app.processIdentifier),
+            guard !seen.contains(app.processIdentifier), Permissions.canControl(app.bundleIdentifier),
                   focusedWindow(for: app.processIdentifier) != nil else { continue }
             seen.insert(app.processIdentifier)
             result.append(app)
@@ -566,9 +567,9 @@ final class WindowManager: ObservableObject {
 
     // MARK: - Accessibility Plumbing
 
-    private func ensureAccessibility() -> Bool {
-        if AXIsProcessTrusted() { return true }
-        Permissions.ask(.accessibility, openPane: true)
+    private func ensureAccess(to app: NSRunningApplication) -> Bool {
+        if Permissions.canControl(app.bundleIdentifier) { return true }
+        Permissions.requestControl(of: app.bundleIdentifier)
         return false
     }
 
@@ -634,11 +635,11 @@ final class WindowManager: ObservableObject {
         return rPos == .success || rSize == .success
     }
 
-    private func screenFor(window: AXUIElement) -> NSScreen {
-        guard let axRect = windowFrame(window) else { return NotchGeometry.current.screen }
+    private func screenFor(window: AXUIElement) -> NSScreen? {
+        guard let axRect = windowFrame(window) else { return NotchGeometry.currentScreen }
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         let appKitCenter = CGPoint(x: axRect.midX, y: primaryHeight - axRect.midY)
-        return NSScreen.screens.first { $0.frame.contains(appKitCenter) } ?? NotchGeometry.current.screen
+        return NSScreen.screens.first { $0.frame.contains(appKitCenter) } ?? NotchGeometry.currentScreen
     }
 
     private func announce(symbol: String, title: String, subtitle: String) {

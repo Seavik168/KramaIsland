@@ -391,7 +391,16 @@ final class NotificationWatcher: ObservableObject {
         case fullAndLive      // Full Disk Access + Live AX banners active
         case fullOnly         // Full Disk Access active (SQLite/WAL)
         case liveOnly         // Live AX banners active (no history until Full Disk Access)
-        case needsPermission  // Neither Full Disk Access nor Accessibility granted
+        case needsPermission
+
+        static func resolve(history: Bool, live: Bool) -> Self {
+            switch (history, live) {
+            case (true, true): return .fullAndLive
+            case (true, false): return .fullOnly
+            case (false, true): return .liveOnly
+            case (false, false): return .needsPermission
+            }
+        }
     }
 
     @Published private(set) var engineStatus: EngineStatus = .needsPermission
@@ -431,7 +440,9 @@ final class NotificationWatcher: ObservableObject {
 
     /// Shown in the island and in Settings while the store can't be opened for lack of Full Disk Access.
     static let fullDiskAccessHint = IslandHint(
-        text: "Grant Full Disk Access for full notification history & silent alerts.",
+        text: Permissions.scopedAccess
+            ? "Allow the Notification Center folder for alert history."
+            : "Grant Full Disk Access for notification history.",
         settingsPane: PrivacyPane.fullDiskAccess)
 
     enum StoreAccess: Equatable {
@@ -464,7 +475,7 @@ final class NotificationWatcher: ObservableObject {
     private var walSource: DispatchSourceFileSystemObject?
     private var retryCount = 0
     private var reported: IslandHint?
-    private var reportedOnce = false
+    private var historyActive = false
     private let liveObserver = LiveBannerObserver()
     private var liveActive = false
 
@@ -473,6 +484,7 @@ final class NotificationWatcher: ObservableObject {
             self?.deliverLiveBanner(note, element: element)
         }
         liveObserver.onActiveChanged = { [weak self] active in
+            guard self?.liveActive != active else { return }
             self?.liveActive = active
             self?.refreshEngineStatus()
         }
@@ -493,17 +505,14 @@ final class NotificationWatcher: ObservableObject {
         liveActive = false
         queue.async { [self] in
             timer?.cancel(); timer = nil
-            walSource?.cancel(); walSource = nil
-            if let db { sqlite3_close(db) }
-            db = nil
-            DispatchQueue.main.async { self.engineStatus = .needsPermission }
+            closeDatabase()
+            report(nil)
         }
     }
 
     /// Re-attaches the live AX observer when Accessibility is granted after launch.
     func refreshLiveObserver() {
         liveObserver.rearmIfNeeded()
-        refreshEngineStatus()
     }
 
     /// Re-reads active real notifications from macOS Notification Center (`usernoted`).
@@ -516,7 +525,6 @@ final class NotificationWatcher: ObservableObject {
                 return
             }
             loadHistory(resetDismissed: resetDismissed)
-            refreshEngineStatus()
         }
     }
 
@@ -571,27 +579,22 @@ final class NotificationWatcher: ObservableObject {
         onNotification?(note)
     }
 
+    // Main thread only. Access to another app or an unrelated folder
+    // does not mean either of these notification sources is working.
     private func refreshEngineStatus() {
-        let hasDB = (Self.storeAccess() == .ok)
-        let hasLive = liveActive || AXIsProcessTrusted()
-        let next: EngineStatus
-        switch (hasDB, hasLive) {
-        case (true, true): next = .fullAndLive
-        case (true, false): next = .fullOnly
-        case (false, true): next = .liveOnly
-        case (false, false): next = .needsPermission
-        }
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            if self.engineStatus != next { self.engineStatus = next }
-            // Only show a setup warning hint when neither engine can capture alerts.
-            if next == .liveOnly {
-                self.onStatus?(nil)
-            }
-        }
+        let next = EngineStatus.resolve(history: historyActive, live: liveActive)
+        if engineStatus != next { engineStatus = next }
+        onStatus?(liveActive ? nil : reported)
     }
 
     // MARK: - Engine 1: SQLite / WAL Notification Center Store
+
+    private func closeDatabase() {
+        walSource?.cancel()
+        walSource = nil
+        if let db { sqlite3_close(db) }
+        db = nil
+    }
 
     private func openDatabase(resetDismissed: Bool = false) {
         var handle: OpaquePointer?
@@ -600,19 +603,12 @@ final class NotificationWatcher: ObservableObject {
         case .ok:
             break
         case .needsFullDiskAccess:
-            refreshEngineStatus()
-            if !liveActive && !AXIsProcessTrusted() {
-                report(Self.fullDiskAccessHint)
-            } else {
-                report(nil)
-            }
+            report(Self.fullDiskAccessHint)
             return
         case .missing:
-            refreshEngineStatus()
             report(nil)
             return
         case .failed(let why):
-            refreshEngineStatus()
             report(IslandHint(text: "Notifications unavailable: \(why)"))
             return
         }
@@ -621,16 +617,14 @@ final class NotificationWatcher: ObservableObject {
             db = handle
             startDate = Date().timeIntervalSinceReferenceDate
             lastDate = startDate
-            refreshEngineStatus()
             report(nil)
             loadHistory(resetDismissed: resetDismissed)
             if walSource == nil { watchWAL() }
         } else {
             let message = handle.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
             sqlite3_close(handle)
-            refreshEngineStatus()
             if rc == SQLITE_AUTH || rc == SQLITE_PERM || rc == SQLITE_CANTOPEN {
-                if !liveActive && !AXIsProcessTrusted() { report(Self.fullDiskAccessHint) }
+                report(Self.fullDiskAccessHint)
             } else {
                 report(IslandHint(text: "Notifications unavailable: \(message)"))
             }
@@ -638,6 +632,7 @@ final class NotificationWatcher: ObservableObject {
     }
 
     private func watchWAL() {
+        guard db != nil, walSource == nil else { return }
         let fd = Darwin.open(Self.databaseURL.path + "-wal", O_EVTONLY)
         guard fd >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(
@@ -648,6 +643,7 @@ final class NotificationWatcher: ObservableObject {
             self.queue.asyncAfter(deadline: .now() + 0.25) { self.poll() }
             if source.data.contains(.delete) || source.data.contains(.rename) {
                 source.cancel()
+                self.walSource = nil
                 self.queue.asyncAfter(deadline: .now() + 1) { self.watchWAL() }
             }
         }
@@ -657,21 +653,27 @@ final class NotificationWatcher: ObservableObject {
     }
 
     private func tick() {
-        if db == nil {
-            retryCount += 1
-            if retryCount % 10 == 0 { openDatabase() }
-            return
+        retryCount += 1
+        if retryCount % 10 == 0 {
+            // A temporary folder grant may expire while SQLite still has an
+            // open descriptor. Drop both readers before retrying the store.
+            if Permissions.scopedAccess, db != nil, Self.storeAccess() != .ok {
+                closeDatabase()
+            }
+            if db == nil { openDatabase(); return }
         }
         poll()
     }
 
+    /// Called from the database queue. Publish the actual open result on main.
     private func report(_ problem: IslandHint?) {
-        if !reportedOnce || problem != reported {
-            reportedOnce = true
-            reported = problem
-            NSLog("KramaIsland notifications: %@", problem?.text ?? "ok")
+        let ready = db != nil && problem == nil
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.historyActive = ready
+            self.reported = problem
+            self.refreshEngineStatus()
         }
-        DispatchQueue.main.async { self.onStatus?(problem) }
     }
 
     private func loadHistory(resetDismissed: Bool = false) {
@@ -802,8 +804,8 @@ private final class LiveBannerObserver {
                 queue: .main
             ) { [weak self] note in
                 guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                      app.bundleIdentifier == "com.apple.notificationcenterui" else { return }
-                self?.attach(pid: app.processIdentifier)
+                      app.bundleIdentifier == Permissions.notificationCenterID else { return }
+                self?.rearmIfNeeded()
             }
         }
         rearmIfNeeded()
@@ -822,12 +824,12 @@ private final class LiveBannerObserver {
 
     func rearmIfNeeded() {
         guard running else { return }
-        guard AXIsProcessTrusted() else {
+        guard Permissions.canControl(Permissions.notificationCenterID) else {
             detach()
             return
         }
         guard let ncApp = NSRunningApplication.runningApplications(
-            withBundleIdentifier: "com.apple.notificationcenterui"
+            withBundleIdentifier: Permissions.notificationCenterID
         ).first else {
             detach()
             return
@@ -872,6 +874,8 @@ private final class LiveBannerObserver {
     }
 
     private func detach() {
+        pendingScan?.cancel(); pendingScan = nil
+        retryScan?.cancel(); retryScan = nil
         if let observer {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         }

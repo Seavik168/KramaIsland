@@ -620,7 +620,7 @@ struct ShadeContent: View {
         .gesture(
             DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { value in
-                    let screen = state.geometry(for: state.activeDisplayID).screen
+                    guard let screen = NSScreen.screens.first(where: { $0.displayID == state.activeDisplayID }) else { return }
                     let targetKey = NSScreen.screens.count > 1 ? screen.localizedName : AppSettings.allDisplaysSizeKey
                     if resizeStartSize == nil {
                         let current = settings.sizeProfile(forSelection: targetKey)
@@ -721,8 +721,8 @@ struct ShadeContent: View {
         }()
         let subtitle: String = {
             switch engine {
-            case .needsPermission: return "Allow Full Disk Access to mirror macOS Notification Center"
-            case .liveOnly: return "Live banners active · allow Full Disk Access for history"
+            case .needsPermission: return "Choose live banners or history in Privacy"
+            case .liveOnly: return "History is optional. Manage access in Privacy."
             case .fullAndLive, .fullOnly: return "Synced with macOS Notification Center"
             }
         }()
@@ -750,9 +750,9 @@ struct ShadeContent: View {
                     symbol: "lock.open.fill",
                     prominent: engine == .needsPermission,
                     small: true,
-                    help: "Open Full Disk Access in System Settings"
+                    help: "Open KramaIsland privacy settings"
                 ) {
-                    PrivacyPane.open(PrivacyPane.fullDiskAccess)
+                    SettingsWindowController.shared.show(tab: "permissions")
                 }
             }
             IconButton(

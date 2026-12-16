@@ -6,20 +6,6 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - 1. Accessibility Permission Manager
-
-/// Single source of truth for macOS Accessibility trust required for Smart Window Tiling.
-/// Never bypasses macOS permission checks.
-enum AccessibilityPermissionManager {
-    static var isGranted: Bool {
-        AXIsProcessTrusted()
-    }
-
-    static func requestAndOpenSettings() {
-        Permissions.ask(.accessibility, openPane: true)
-    }
-}
-
 // MARK: - 2. Screen Geometry Provider
 
 /// Multi-display geometry helper handling built-in displays, external monitors, HiDPI scaling,
@@ -281,7 +267,7 @@ enum WindowTilingError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .accessibilityPermissionDenied:
-            return "Accessibility permission is required to arrange windows."
+            return "Allow window control for this app under \(Permission.accessibility.title)."
         case .noWindowDetected:
             return "No resizable application window was detected."
         case .unsupportedWindow(let app):
@@ -413,9 +399,7 @@ enum WindowDetector {
                 if matchesFullScreen { continue }
             }
 
-            let axWin = AccessibilityPermissionManager.isGranted
-                ? resolveAXWindow(pid: pid, windowID: wid, expectedFrame: rect)
-                : nil
+            let axWin = resolveAXWindow(pid: pid, windowID: wid, expectedFrame: rect)
 
             let resolvedTitle = axTitle(for: axWin) ?? rawTitle
             let resolvedFrame = (axWin.flatMap { WindowAccessibilityController.currentAXFrame(of: $0) }) ?? rect
@@ -436,7 +420,7 @@ enum WindowDetector {
 
     /// Resolves the exact `AXUIElement` for a `CGWindowID` once per drag (with a 120 ms IPC timeout).
     static func resolveAXWindow(pid: pid_t, windowID: CGWindowID, expectedFrame: CGRect?) -> AXUIElement? {
-        guard AccessibilityPermissionManager.isGranted else { return nil }
+        guard let app = NSRunningApplication(processIdentifier: pid), Permissions.canControl(app.bundleIdentifier) else { return nil }
         let appEl = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appEl, 0.12)
 
@@ -517,10 +501,8 @@ enum WindowDetector {
                 if isDesktop { continue }
             }
 
-            let axWin = AccessibilityPermissionManager.isGranted
-                ? resolveAXWindow(pid: pid, windowID: wid, expectedFrame: rect)
-                : nil
-            if let axWin, WindowAccessibilityController.validate(axElement: axWin, pid: pid) != .valid {
+            guard let axWin = resolveAXWindow(pid: pid, windowID: wid, expectedFrame: rect),
+                  WindowAccessibilityController.validate(axElement: axWin, pid: pid) == .valid else {
                 continue
             }
 
@@ -533,7 +515,7 @@ enum WindowDetector {
                 windowTitle: axTitle(for: axWin) ?? rawTitle,
                 appIcon: app.icon ?? NSWorkspace.shared.icon(for: .application),
                 axElement: axWin,
-                originalAXFrame: axWin.flatMap { WindowAccessibilityController.currentAXFrame(of: $0) } ?? rect
+                originalAXFrame: WindowAccessibilityController.currentAXFrame(of: axWin) ?? rect
             ))
             if result.count >= limit { break }
         }
@@ -614,7 +596,7 @@ enum WindowAccessibilityController {
         animate: Bool = true,
         completion: @escaping (Result<CGRect, WindowTilingError>) -> Void
     ) {
-        guard AccessibilityPermissionManager.isGranted else {
+        guard Permissions.canControl(tracked.bundleID) else {
             completion(.failure(.accessibilityPermissionDenied))
             return
         }
@@ -711,7 +693,7 @@ enum WindowAccessibilityController {
     /// Optional separate action for native macOS Full Screen (distinct from Fill Screen).
     @discardableResult
     static func enterNativeFullScreen(_ tracked: TrackedWindow) -> Bool {
-        guard AccessibilityPermissionManager.isGranted,
+        guard Permissions.canControl(tracked.bundleID),
               let axWin = tracked.axElement ?? WindowDetector.resolveAXWindow(
                 pid: tracked.pid, windowID: tracked.windowID, expectedFrame: nil
               ) else { return false }
@@ -1151,7 +1133,7 @@ final class WindowArrangementCoordinator: ObservableObject {
             let islandW = preferredIslandWidth + 24
             let islandRect = NSRect(
                 x: screen.frame.midX - islandW / 2,
-                y: screen.frame.maxY - 220,
+                y: NotchGeometry(screen: screen).islandFrame.maxY - 220,
                 width: islandW,
                 height: 224
             )
@@ -1208,8 +1190,9 @@ final class WindowArrangementCoordinator: ObservableObject {
                 guard inTitleBarBand, sizeShift < 2,
                       let screen = (dragOriginDisplayID.flatMap { ScreenGeometryProvider.screen(for: $0) })
                         ?? ScreenGeometryProvider.screen(containingAppKitPoint: pt) else { return false }
-                let sf = screen.frame
-                return pt.y >= sf.maxY - 56 && pt.y <= sf.maxY + 28 && abs(pt.x - sf.midX) <= 260
+                let geo = NotchGeometry(screen: screen)
+                let sf = geo.islandFrame
+                return pt.y >= sf.maxY - 56 && pt.y <= sf.maxY + (geo.floatsBelowMenu ? 0 : 28) && abs(pt.x - sf.midX) <= 260
             }()
 
             guard (originShift >= 4 && sizeShift < 4) || pinnedAtTopAndEnteringNotch else { return }
@@ -1245,14 +1228,15 @@ final class WindowArrangementCoordinator: ObservableObject {
 
             for s in orderedScreens {
                 let id = s.displayID
-                let sf = s.frame
+                let geo = IslandState.shared?.geometries[id] ?? NotchGeometry(screen: s)
+                let sf = geo.islandFrame
                 let expandedHere = isIslandVisible && activeDisplayID == id
                 let actW: CGFloat = expandedHere
                     ? min(sf.width - 16, max(preferredIslandWidth + 40, 460))
                     : min(sf.width - 32, max(380, min(sf.width * 0.48, 560)))
                 let actH: CGFloat = expandedHere ? 215 : 92
                 // Keep a generous +28 pt seam buffer above the MacBook notch when dragging from this display.
-                let topOverflow: CGFloat = (expandedHere || id == dragOriginDisplayID) ? 28 : 8
+                let topOverflow: CGFloat = geo.floatsBelowMenu ? 0 : ((expandedHere || id == dragOriginDisplayID) ? 28 : 8)
                 let zone = NSRect(
                     x: sf.midX - actW / 2,
                     y: sf.maxY - actH,
@@ -1275,7 +1259,7 @@ final class WindowArrangementCoordinator: ObservableObject {
                 if islandState.isLauncherOpen { islandState.closeLauncher() }
             }
 
-            if !AccessibilityPermissionManager.isGranted {
+            if !Permissions.canControl(window.bundleID) {
                 ghostOverlay.hide()
                 hoveredTarget = nil
                 transition(to: .permissionNeeded)
@@ -1322,12 +1306,12 @@ final class WindowArrangementCoordinator: ObservableObject {
     /// inside the expanded Dynamic Island on `screen`.
     private func deterministicLayoutTarget(at pt: NSPoint, on screen: NSScreen) -> SmartDropTarget? {
         let geo = NotchGeometry(screen: screen)
-        let sf = screen.frame
+        let sf = geo.islandFrame
         let bodyW = min(max(360, sf.width - 48), preferredIslandWidth)
         let innerW = max(1, bodyW - 24) // 12 pt horizontal padding each side
         let leftX = sf.midX - innerW / 2
-        let topOfCards = sf.maxY - geo.notchHeight - 26
-        let bottomOfCards = sf.maxY - geo.notchHeight - 118
+        let topOfCards = sf.maxY - geo.contentInset - 26
+        let bottomOfCards = sf.maxY - geo.contentInset - 118
         guard pt.x >= leftX - 4, pt.x <= leftX + innerW + 4,
               pt.y >= bottomOfCards, pt.y <= topOfCards + 18 else {
             return nil

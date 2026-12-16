@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private struct SettingsSnapshot: Equatable {
         let showMenuBarIcon: Bool
         let displayPreference: String
+        let islandPlacement: String
         let islandWidth: Double
         let islandHeight: Double
         let islandDisplaySizesJSON: String
@@ -44,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return SettingsSnapshot(
                 showMenuBarIcon: s.showMenuBarIcon,
                 displayPreference: s.displayPreference,
+                islandPlacement: s.islandPlacement,
                 islandWidth: s.islandWidth,
                 islandHeight: s.islandHeight,
                 islandDisplaySizesJSON: s.islandDisplaySizesJSON,
@@ -128,7 +130,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return WindowManager.shared.handleShortcut(keyCode: code, flags: flags)
         }
         installHotkey()
-        state.setAccessibilityGranted(AXIsProcessTrusted())
         NotificationCenter.default.addObserver(forName: .notchHotkeyChanged, object: nil, queue: .main) { [weak self] _ in
             self?.installHotkey()
         }
@@ -167,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.menuBar.setVisible(curr.showMenuBarIcon)
             }
             if prev?.displayPreference != curr.displayPreference
+                || prev?.islandPlacement != curr.islandPlacement
                 || prev?.islandWidth != curr.islandWidth
                 || prev?.islandHeight != curr.islandHeight
                 || prev?.islandDisplaySizesJSON != curr.islandDisplaySizesJSON {
@@ -257,9 +259,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Settings stops showing switches that do nothing, and Accessibility is asked for again.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                 Permissions.repairAfterLaunchIfNeeded()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                    Permissions.registerForFullDiskAccess()
-                }
             }
         }
         if demo {
@@ -293,6 +292,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        state.timer.tick()
+        state.syncTimerActivity()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let activity = state.timerLiveActivity else { return .terminateNow }
+        // Never let an unresponsive system service block logout.
+        var waiting = true
+        let complete: @MainActor () -> Void = {
+            guard waiting else { return }
+            waiting = false
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        Task { @MainActor in
+            await activity.finish()
+            complete()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { complete() }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -340,11 +361,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The CGEvent tap needs Accessibility. Re-run the install when the grant appears (tap replaces
     /// the observe-only monitors) or disappears (macOS disables the tap; fall back to monitors).
     private func rearmHotkeyIfNeeded() {
-        let trusted = AXIsProcessTrusted()
+        let trusted = Permissions.canInterceptKeys
         if hotkey.isActive != trusted { installHotkey() }
-        VolumeController.shared.rearmTapIfNeeded()
+        VolumeController.shared.syncEventTap()
         state.notificationWatcher.refreshLiveObserver()
-        state.setAccessibilityGranted(trusted)
+        state.setHotkeyActive(hotkey.isActive)
     }
 
     private func installHotkey() {
@@ -353,7 +374,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let m = globalMonitor { NSEvent.removeMonitor(m); globalMonitor = nil }
         if let m = localMonitor { NSEvent.removeMonitor(m); localMonitor = nil }
 
-        if hotkey.start() { return }
+        hotkey.stop()
+        if Permissions.canInterceptKeys, hotkey.start() {
+            state.setHotkeyActive(true)
+            return
+        }
+        state.setHotkeyActive(false)
 
         // Fallback: observe only (can't swallow). The global monitor still needs Accessibility to
         // see keys while another app is frontmost; the local one covers when we're frontmost.

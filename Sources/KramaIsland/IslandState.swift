@@ -198,6 +198,7 @@ final class IslandState: ObservableObject {
     let notificationWatcher = NotificationWatcher()
     let activities = ActivityCenter.shared
     let timer = TimerEngine()
+    let timerLiveActivity = TimerLiveActivity.make()
     let calendar = CalendarModule()
     let weather = WeatherModule()
     let clipboard = ClipboardHistory()
@@ -347,6 +348,9 @@ final class IslandState: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] total in self?.timerActive = total > 0 }
             .store(in: &cancellables)
+        timer.onActivityChange = { [weak self] newTimer in
+            self?.syncTimerActivity(newTimer: newTimer)
+        }
         timer.onFinished = { [weak self] in
             self?.activities.show(LiveActivity(id: "timer.done", kind: .timer, symbol: "timer",
                                                title: "Timer finished", subtitle: "", progress: nil,
@@ -572,6 +576,13 @@ final class IslandState: ObservableObject {
         } else if quiet {
             refreshLayout()                   // "hide the ears" may have been flipped
         }
+        syncTimerActivity()
+    }
+
+    func syncTimerActivity(newTimer: Bool = false) {
+        timerLiveActivity?.sync(timer.activityState,
+                                enabled: settings.timerEnabled && settings.timerLiveActivityEnabled && !isQuiet,
+                                newTimer: newTimer, foreground: NSApp.isActive)
     }
 
     /// The gate every live activity passes (ActivityCenter.allows).
@@ -799,10 +810,9 @@ final class IslandState: ObservableObject {
         }
     }
 
-    /// Without Accessibility the hotkey is not seen while another app is frontmost, so say so.
-    func setAccessibilityGranted(_ granted: Bool) {
+    func setHotkeyActive(_ granted: Bool) {
         let problem = granted ? nil : IslandHint(
-            text: "Hotkey: allow KramaIsland under Accessibility. Already on? Settings ▸ Permissions ▸ Reset.",
+            text: "For global shortcuts, review \(Permission.accessibility.title).",
             settingsPane: PrivacyPane.accessibility)
         guard problem != accessibilityProblem else { return }
         accessibilityProblem = problem

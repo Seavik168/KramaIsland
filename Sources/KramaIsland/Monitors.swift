@@ -954,14 +954,13 @@ final class VisibilityMonitor {
 
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         let snapshots: [ScreenSnapshot] = screens.map { screen in
-            let geo = NotchGeometry(screen: screen)
             let sf = screen.frame
             let ph = primaryHeight > 0 ? primaryHeight : sf.height
             let axScreen = CGRect(x: sf.minX, y: ph - sf.maxY, width: sf.width, height: sf.height)
             return ScreenSnapshot(
                 displayID: screen.displayID,
                 axScreen: axScreen,
-                notchHeight: geo.hasNotch ? geo.notchHeight : 0,
+                notchHeight: screen.safeAreaInsets.top,
                 desktopReservesMenuBar: screen.visibleFrame.maxY < sf.maxY - 2
             )
         }
@@ -1092,8 +1091,6 @@ final class VisibilityMonitor {
             }
         }
 
-        let axTrusted = AXIsProcessTrusted()
-
         // Collect candidate large visible windows owned by regular user applications on this display.
         var candidatePIDs: [pid_t] = []
         var seenPIDs = Set<pid_t>()
@@ -1128,7 +1125,7 @@ final class VisibilityMonitor {
                 // actually hidden on this display (e.g. VLC/IINA/Keynote/games). When the Menu Bar is
                 // still visible (or auto-hidden on the desktop with AX trust), verify via AXFullScreen
                 // so maximized desktop windows and transparent overlays never falsely hide the island.
-                if !hasVisibleMenuBar && (screen.desktopReservesMenuBar || !axTrusted || (layer > 0 && pid == frontPID)) {
+                if !hasVisibleMenuBar && (screen.desktopReservesMenuBar || (layer > 0 && pid == frontPID) || !Permissions.canControl(app.bundleID)) {
                     return app
                 }
                 if seenPIDs.insert(pid).inserted {
@@ -1153,6 +1150,7 @@ final class VisibilityMonitor {
 
         for pid in candidatePIDs {
             guard let app = regularApps[pid] else { continue }
+            let axTrusted = Permissions.canControl(app.bundleID)
             if axTrusted, hasAXFullscreenWindow(pid: pid, on: axScreen) {
                 return app
             }
@@ -1162,8 +1160,8 @@ final class VisibilityMonitor {
         }
 
         // Only check the frontmost regular app via AXFullScreen when the Menu Bar is hidden on this display.
-        if !hasVisibleMenuBar, axTrusted, let frontPID, !seenPIDs.contains(frontPID),
-           let front = regularApps[frontPID],
+        if !hasVisibleMenuBar, let frontPID, !seenPIDs.contains(frontPID),
+           let front = regularApps[frontPID], Permissions.canControl(front.bundleID),
            hasAXFullscreenWindow(pid: frontPID, on: axScreen) {
             return front
         }

@@ -38,7 +38,10 @@ struct NotchView: View {
         // The surface takes the height of the *current* state only, so it springs smoothly between
         // sizes while the outgoing state fades out on top of the incoming one (clipped by the shape)
         // instead of stacking above it and pushing it down.
-        let shape = IslandSurfaceShape(radius: layout.cornerRadius, shoulder: layout.shoulderRadius)
+        let shoulder = g.floatsBelowMenu ? 0 : layout.shoulderRadius
+        let compact = layout.mode == .collapsed || layout.mode == .compact
+        let radius = g.floatsBelowMenu && compact ? layout.compactHeight(g) / 2 : layout.cornerRadius
+        let shape = IslandSurfaceShape(radius: radius, shoulder: shoulder)
         let usesGlassSurface = (layout.mode == .shade || layout.mode == .launcher || layout.mode == .smartTiling || layout.mode == .expanded || layout.mode == .securityAlert)
         let seasonal = settings.christmasThemeEnabled && layout.mode != .collapsed
         let showsTrim = seasonal && [.shade, .expanded, .launcher, .hello].contains(layout.mode)
@@ -46,7 +49,7 @@ struct NotchView: View {
             content(layout, g)
         }
         .frame(width: layout.bodyWidth(g))
-        .padding(.horizontal, layout.shoulderRadius)
+        .padding(.horizontal, shoulder)
         .background {
             ZStack {
                 if seasonal {
@@ -74,7 +77,7 @@ struct NotchView: View {
                 if showsTrim {
                     ChristmasTrim(notchWidth: g.hasNotch ? g.notchWidth : 0, notchHeight: g.notchHeight)
                         .id(layout.mode)
-                        .padding(.horizontal, layout.shoulderRadius)
+                        .padding(.horizontal, shoulder)
                 }
             }
         }
@@ -82,7 +85,7 @@ struct NotchView: View {
         .clipShape(shape)
         .overlay {
             if layout.mode == .securityAlert, let alert = state.securityAlert {
-                IslandSurfaceBorderShape(radius: layout.cornerRadius, shoulder: layout.shoulderRadius)
+                IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
                     .stroke(
                         LinearGradient(colors: [alert.severity.tint.opacity(0.50), alert.severity.tint.opacity(0.18)],
                                        startPoint: .top, endPoint: .bottom),
@@ -90,7 +93,7 @@ struct NotchView: View {
                     )
                     .allowsHitTesting(false)
             } else if layout.mode != .collapsed && layout.mode != .compact {
-                IslandSurfaceBorderShape(radius: layout.cornerRadius, shoulder: layout.shoulderRadius)
+                IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
                     .stroke(
                         LinearGradient(colors: [Color.white.opacity(seasonal ? 0.18 : (usesGlassSurface ? 0.16 : 0.05)), .white.opacity(0.08)],
                                        startPoint: .top, endPoint: .bottom),
@@ -99,7 +102,7 @@ struct NotchView: View {
                     .allowsHitTesting(false)
             } else if !g.hasNotch {
                 // Crisp subtle glass edge on external / non-notch displays so the resting pill reads cleanly.
-                IslandSurfaceBorderShape(radius: layout.cornerRadius, shoulder: layout.shoulderRadius)
+                IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
                     .stroke(Color.white.opacity(0.11), lineWidth: 0.6)
                     .allowsHitTesting(false)
             }
@@ -168,7 +171,7 @@ struct NotchView: View {
     }
 
     private func notchClearance(_ g: NotchGeometry) -> some View {
-        Color.clear.frame(height: g.notchHeight)
+        Color.clear.frame(height: g.contentInset)
     }
 
     @ViewBuilder
@@ -763,6 +766,9 @@ struct IslandSurfaceShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        if shoulder == 0 {
+            return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect)
+        }
         let s = max(0, min(shoulder, rect.width / 6, rect.height / 3))
         let innerMinX = rect.minX + s
         let innerMaxX = rect.maxX - s
@@ -799,6 +805,10 @@ struct IslandSurfaceBorderShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         let inset: CGFloat = 0.5
+        if shoulder == 0 {
+            return RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .inset(by: inset).path(in: rect)
+        }
         let s = max(0, min(shoulder, rect.width / 6, rect.height / 3))
         let innerMinX = rect.minX + s + inset
         let innerMaxX = rect.maxX - s - inset
