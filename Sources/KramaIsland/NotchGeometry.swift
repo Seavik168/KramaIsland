@@ -8,28 +8,67 @@ extension NSScreen {
     }
 }
 
-/// Measures the physical notch on a notched MacBook, or adapts cleanly to the real menu bar height
-/// on non-notch Macs (MacBook Air M1, iMac, Mac mini, Mac Studio) and external displays.
+/// Snapshot the display metrics. NSScreen may change in place as the menu bar,
+/// safe area or display configuration changes during wake and Space transitions.
 struct NotchGeometry: Equatable {
-    let screen: NSScreen
+    let displayID: CGDirectDisplayID
+    let frame: CGRect
+    let visibleFrame: CGRect
+    let islandFrame: CGRect
+    let notchWidth: CGFloat
+    let notchHeight: CGFloat
+    let hasNotch: Bool
 
-    var displayID: CGDirectDisplayID { screen.displayID }
+    var floatsBelowMenu: Bool { islandFrame.maxY < frame.maxY }
 
-    /// Display currently containing the mouse pointer (falls back to main or first screen).
-    static var activeCursorScreen: NSScreen {
-        let screens = NSScreen.screens
-        if screens.isEmpty, let main = NSScreen.main { return main }
-        let pt = NSEvent.mouseLocation
-        return screens.first { $0.frame.contains(pt) } ?? NSScreen.main ?? screens[0]
+    var contentInset: CGFloat { floatsBelowMenu ? 12 : notchHeight }
+
+    init(screen: NSScreen) {
+        var builtInTouch = false
+        #if compiler(>=6.4)
+        if #available(macOS 27, *) {
+            builtInTouch = CGDisplayIsBuiltin(screen.displayID) != 0 && screen.touchCapabilities.contains(.multiTouch)
+        }
+        #endif
+        let gap = screen.auxiliaryTopLeftArea.flatMap { left in
+            screen.auxiliaryTopRightArea.map { $0.minX - left.maxX }
+        }
+        self.init(displayID: screen.displayID, frame: screen.frame, visibleFrame: screen.visibleFrame,
+                  safeTop: screen.safeAreaInsets.top, cameraWidth: gap, builtInTouch: builtInTouch,
+                  placement: AppSettings.shared.islandPlacement)
     }
 
-    /// Safe display ID under the cursor even during transient lid-close / display-sleep states
-    /// when `NSScreen.screens` can momentarily be empty.
+    init(displayID: CGDirectDisplayID, frame: CGRect, visibleFrame: CGRect, safeTop: CGFloat,
+         cameraWidth: CGFloat?, builtInTouch: Bool, placement: String) {
+        self.displayID = displayID
+        self.frame = frame
+        self.visibleFrame = visibleFrame
+        // Touch capability is a placement heuristic, not a hardware model check.
+        let floating = placement == "below" || (placement != "edge" && builtInTouch)
+        let bar = max(0, frame.maxY - visibleFrame.maxY)
+        let inset = floating ? max(safeTop, bar, 28) + 6 : 0
+        islandFrame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(0, frame.height - inset))
+        hasNotch = !floating && safeTop > 0
+        notchHeight = hasNotch ? safeTop : (floating ? 28 : max(26, min(36, bar > 0 ? bar : 28)))
+        notchWidth = hasNotch ? max(140, cameraWidth ?? 0) : 126
+    }
+
+    /// The system menu bar must stay clickable even during file and window drags.
+    func containsIslandPoint(_ point: CGPoint, width: CGFloat, height: CGFloat,
+                             horizontalPad: CGFloat, bottomPad: CGFloat) -> Bool {
+        let top = islandFrame.maxY
+        return point.y <= top + (floatsBelowMenu ? 0 : 4)
+            && point.y >= top - height - bottomPad
+            && abs(point.x - islandFrame.midX) <= width / 2 + horizontalPad
+    }
+
+    private static func cursorScreen(in screens: [NSScreen]) -> NSScreen? {
+        let point = NSEvent.mouseLocation
+        return screens.first { $0.frame.contains(point) } ?? screens.first { $0 == NSScreen.main } ?? screens.first
+    }
+
     static var activeCursorDisplayID: CGDirectDisplayID {
-        let screens = NSScreen.screens
-        guard !screens.isEmpty else { return NSScreen.main?.displayID ?? CGMainDisplayID() }
-        let pt = NSEvent.mouseLocation
-        return (screens.first { $0.frame.contains(pt) } ?? NSScreen.main ?? screens[0]).displayID
+        cursorScreen(in: NSScreen.screens)?.displayID ?? CGMainDisplayID()
     }
 
     /// All displays that should host a Dynamic Island according to Settings ▸ Visibility ▸ Show island on.
@@ -47,7 +86,7 @@ struct NotchGeometry: Equatable {
         case "all", "":
             return screens
         case "cursor":
-            return [activeCursorScreen]
+            return cursorScreen(in: screens).map { [$0] } ?? []
         case "main":
             return [NSScreen.main ?? screens[0]]
         case "auto":
@@ -60,41 +99,15 @@ struct NotchGeometry: Equatable {
         }
     }
 
-    /// Best single screen for current pointer/window context.
+    static var currentScreen: NSScreen? {
+        cursorScreen(in: targetScreens)
+    }
+
+    /// No live screens can be reported briefly while closing the lid.
+    /// The panel manager retains the last snapshot until displays return.
     static var current: NotchGeometry {
-        let targets = targetScreens
-        if targets.count > 1 {
-            let cursor = activeCursorScreen
-            if let match = targets.first(where: { $0.displayID == cursor.displayID }) {
-                return NotchGeometry(screen: match)
-            }
-        }
-        return NotchGeometry(screen: targets.first ?? activeCursorScreen)
-    }
-
-    var hasNotch: Bool { screen.safeAreaInsets.top > 0 }
-
-    /// Real menu bar height on non-notch displays (typically 28–30 pt), or the physical notch
-    /// height on notched MacBooks (32–38 pt).
-    var notchHeight: CGFloat {
-        if hasNotch { return screen.safeAreaInsets.top }
-        let bar = screen.frame.maxY - screen.visibleFrame.maxY
-        return max(26, min(36, bar > 0 ? bar : 28))
-    }
-
-    /// Physical camera cutout width on notched displays; sleek Dynamic Island pill width on
-    /// non-notch and external displays so it stays centered without covering menu-bar items.
-    var notchWidth: CGFloat {
-        if hasNotch, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
-            return max(140, right.minX - left.maxX)
-        }
-        return 126
-    }
-
-    static func == (a: NotchGeometry, b: NotchGeometry) -> Bool {
-        a.displayID == b.displayID
-            && a.screen.frame == b.screen.frame
-            && a.notchWidth == b.notchWidth
-            && a.notchHeight == b.notchHeight
+        if let screen = currentScreen { return NotchGeometry(screen: screen) }
+        return NotchGeometry(displayID: CGMainDisplayID(), frame: .zero, visibleFrame: .zero,
+                             safeTop: 0, cameraWidth: nil, builtInTouch: false, placement: "edge")
     }
 }

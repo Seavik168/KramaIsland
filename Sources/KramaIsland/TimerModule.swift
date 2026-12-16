@@ -7,6 +7,7 @@ final class TimerEngine: ObservableObject {
     @Published private(set) var isRunning = false
 
     var onFinished: (() -> Void)?
+    var onActivityChange: (_ newTimer: Bool) -> Void = { _ in }
     let presets = [5, 10, 15, 25, 45]
 
     private var endDate: Date?
@@ -16,19 +17,22 @@ final class TimerEngine: ObservableObject {
     var progress: Double { total > 0 ? max(0, min(1, 1 - remaining / total)) : 0 }
 
     var display: String {
-        let s = max(0, Int(remaining.rounded(.up)))
-        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
-                         : String(format: "%d:%02d", s / 60, s % 60)
+        TimerActivityState.timeString(Int(remaining.rounded(.up)))
+    }
+
+    var activityState: TimerActivityState? {
+        TimerActivityState(total: total, remaining: remaining, deadline: endDate)
     }
 
     func start(minutes: Int, alreadyElapsed: TimeInterval = 0) {
+        guard minutes > 0 else { return }
         ticker?.invalidate()
-        total = TimeInterval(minutes * 60)
+        total = TimeInterval(minutes) * 60
         remaining = max(1, total - alreadyElapsed)
-        resume()
+        resume(newTimer: true)
     }
 
-    func resume() {
+    func resume(newTimer: Bool = false) {
         guard remaining > 0 else { return }
         endDate = Date().addingTimeInterval(remaining)
         isRunning = true
@@ -36,13 +40,18 @@ final class TimerEngine: ObservableObject {
         let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         ticker = t
+        onActivityChange(newTimer)
         Feedback.tap()
     }
 
     func pause() {
+        guard isRunning else { return }
+        tick()
+        guard isRunning else { return }
         ticker?.invalidate()
-        if let endDate { remaining = max(0, endDate.timeIntervalSinceNow) }
+        endDate = nil
         isRunning = false
+        onActivityChange(false)
         Feedback.tap()
     }
 
@@ -54,15 +63,15 @@ final class TimerEngine: ObservableObject {
         total = 0
         remaining = 0
         endDate = nil
+        onActivityChange(false)
     }
 
-    private func tick() {
+    func tick(at now: Date = Date()) {
         guard let endDate else { return }
-        let left = max(0, endDate.timeIntervalSinceNow)
+        let left = max(0, endDate.timeIntervalSince(now))
         if left != remaining { remaining = left }
         if left <= 0 {
-            ticker?.invalidate()
-            isRunning = false
+            reset()
             Feedback.chime()
             onFinished?()
         }

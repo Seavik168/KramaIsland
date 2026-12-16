@@ -4,7 +4,7 @@
   <p><strong>A native, 120 fps Dynamic Island for macOS — media, volume, window tiling, notifications, clipboard &amp; launcher in one seamless obsidian surface.</strong></p>
 
   <p>
-    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.23-0A84FF?style=flat-square" alt="Version 1.6.23" /></a>
+    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.24-0A84FF?style=flat-square" alt="Version 1.6.24" /></a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/architecture-Apple%20Silicon-111827?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/Swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
@@ -41,6 +41,12 @@ Built from scratch in **Swift, SwiftUI, AppKit, and CoreAudio** with zero extern
 ---
 
 ## Key Features
+
+### macOS 27.3 Support & Live Activities
+
+- **Native timer Live Activity** — Start a timer from the Shade or launcher. macOS shows the countdown in the system Dynamic Island on supported Macs or in the menu bar. Pause, resume, or stop it from KramaIsland. Quiet Mode hides the Live Activity. Turn it off in **Settings ▸ Modules ▸ Shade Widgets ▸ Timer Live Activity**. The in-app timer works independently.
+- **Island position** — Under **Settings ▸ Visibility**, Automatic places the panel below the menu bar on built-in multi-touch displays and at the top edge elsewhere. Choose **Below menu bar** or **Top edge** to override this on all selected displays.
+- **Per-app permissions** — Choose the apps KramaIsland can tile in **System Settings ▸ Privacy & Security ▸ System & App Protection Override**. Live banners use access to Notification Center. Global key interception and notification history have separate checks. Existing grants stay in place on 27.3.
 
 ### Dynamic Island & Multi-Display
 - **Bezel-Matched Surface** — Measures the real physical notch from `NSScreen` with smooth concave top shoulders, balanced 34 pt live ears on notched MacBooks, and a unified compact Dynamic Island pill on non-notch and external monitors.
@@ -110,17 +116,23 @@ cd KramaIsland
 swift run
 ```
 
+For native Live Activities, build the app bundle with Xcode 27.3 or later. A bare `swift run` uses the in-app timer. The host still targets macOS 13, and only the WidgetKit extension requires macOS 27.3.
+
+```bash
+scripts/make-dmg.sh 1.6.24 --app-only   # prints the signed app path under .build
+```
+
 To build a signed `.app` bundle and distributable `.dmg`:
 
 ```bash
 scripts/signing-identity.sh   # one-time setup: creates stable "KramaIsland Developer" cert
-scripts/make-dmg.sh 1.6.23    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
+scripts/make-dmg.sh 1.6.24    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
 ```
 
 To publish a new release so every user automatically receives an update alert:
 
 ```bash
-scripts/release.sh 1.6.23      # builds, signs, pushes, and publishes GitHub Release with DMG
+scripts/release.sh 1.6.24      # builds, signs, pushes, and publishes GitHub Release with DMG
 ```
 
 For a new version, use a Git signing key registered with the publishing account on GitHub. After merging each repository’s release commit, run the app repository’s `scripts/sign-release-tag.sh vX.Y.Z <merge-commit>` from that checkout. The helper accepts a tag once GitHub verifies its signature and target. Use `gh release create --verify-tag` when publishing manually.
@@ -174,8 +186,8 @@ KramaIsland requests permissions strictly on demand and processes all data local
 
 | Permission | Required For | Notes |
 |---|---|---|
-| **Accessibility** | Global `⌥ Space` hotkey, native macOS Volume HUD replacement, window snapping & tiling, browser media keys | Prompted cleanly via **Settings ▸ Privacy** |
-| **Full Disk Access** | Mirroring macOS Notification Center alerts | Reads `~/Library/Group Containers/group.com.apple.usernoted/` read-only; auto-registers in System Settings + **Reveal App** helper |
+| **System & App Protection Override** (Accessibility on earlier systems) | Window tiling, live banners, global shortcuts, volume and browser media keys | On 27.3, choosing individual apps allows targeted window control. If key interception is unavailable, the standard macOS volume popup remains available. |
+| **Full Disk Access** | Optional Notification Center history | On 27.3, select KramaIsland and choose the folder containing the notification database. Use **Settings ▸ Privacy ▸ Folder** to locate it. Live banners can work independently. |
 | **Calendar** | Next upcoming meeting & one-click Join links | Requested only when enabled |
 | **Camera** | Face Scan, Privacy Shield return checks, Away Auto-Lock and Camera Mirror | After permission is granted, enabled features can check the camera on wake or while idle. |
 | **Bluetooth** | AirPods & Bluetooth device connection + battery HUD | Deferred after launch |

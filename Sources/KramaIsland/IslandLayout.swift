@@ -61,16 +61,16 @@ struct IslandLayout: Equatable {
         max(24, Self.earWidth + compactWidthOffset / 2)
     }
 
-    /// Clamped vertical height budget for the Shade's scrollable content area on `geo.screen`.
+    /// Clamped vertical height budget for the Shade's scrollable content area on the active display.
     func shadeScrollHeight(_ geo: NotchGeometry) -> CGFloat {
-        let maxOnScreen = max(200, geo.screen.visibleFrame.height - geo.notchHeight - 116)
+        let maxOnScreen = max(200, geo.visibleFrame.intersection(geo.islandFrame).height - geo.notchHeight - 116)
         return max(200, min(customHeight, maxOnScreen))
     }
 
     /// Clamped vertical height for the Launcher results list.
     func launcherListHeight(_ geo: NotchGeometry) -> CGFloat {
         let scaled = max(360, customHeight * 0.85)
-        let maxOnScreen = max(220, geo.screen.visibleFrame.height - geo.notchHeight - 180)
+        let maxOnScreen = max(220, geo.visibleFrame.intersection(geo.islandFrame).height - geo.notchHeight - 180)
         return max(220, min(scaled, maxOnScreen))
     }
 
@@ -101,7 +101,7 @@ struct IslandLayout: Equatable {
     /// Usable inner body width of the island (excluding top bezel shoulder flares).
     func bodyWidth(_ geo: NotchGeometry) -> CGFloat {
         let w = geo.notchWidth
-        let maxScreenBody = max(360, geo.screen.frame.width - 48)
+        let maxScreenBody = max(360, geo.frame.width - 48)
         let targetOpen = min(maxScreenBody, max(360, customWidth))
         // Keep transient HUDs, notification banners, and hover readouts focused & sleek even when
         // the Shade Control Center opens wide in landscape mode.
@@ -145,6 +145,6 @@ struct IslandLayout: Equatable {
 
     /// Total width including the concave top-bezel shoulders on each side.
     func surfaceWidth(_ geo: NotchGeometry) -> CGFloat {
-        bodyWidth(geo) + shoulderRadius * 2
+        bodyWidth(geo) + (geo.floatsBelowMenu ? 0 : shoulderRadius * 2)
     }
 }

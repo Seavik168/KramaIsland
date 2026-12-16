@@ -910,13 +910,14 @@ final class MediaController: ObservableObject {
 
 /// Posts the hardware media keys (next / previous / play) as system-defined events. Used for
 /// browser next/previous, which page JavaScript can't do reliably; most media sites honour them.
-/// Needs Accessibility permission, which the app already requests for the ⌥Space hotkey.
+/// Posting a key requires system event access independently of per-app AX grants.
 enum SystemMediaKey {
     static let playPause: Int32 = 16
     static let next: Int32 = 17
     static let previous: Int32 = 18
 
     static func post(_ key: Int32) {
+        guard Permissions.canInterceptKeys else { return }
         func event(_ down: Bool) -> CGEvent? {
             let data1 = Int((key << 16) | ((down ? 0xA : 0xB) << 8))
             let ns = NSEvent.otherEvent(

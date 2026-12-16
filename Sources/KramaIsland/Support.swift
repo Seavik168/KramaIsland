@@ -95,6 +95,7 @@ final class AppSettings: ObservableObject {
     @Pref("calendarEnabled", true) var calendarEnabled: Bool
     @Pref("weatherEnabled", true) var weatherEnabled: Bool
     @Pref("timerEnabled", true) var timerEnabled: Bool
+    @Pref("timerLiveActivityEnabled", true) var timerLiveActivityEnabled: Bool
     @Pref("clipboardEnabled", true) var clipboardEnabled: Bool
     @Pref("downloadsEnabled", true) var downloadsEnabled: Bool
     @Pref("airDropEnabled", true) var airDropEnabled: Bool
@@ -151,6 +152,7 @@ final class AppSettings: ObservableObject {
     @Pref("hideInFullscreen", true) var hideInFullscreen: Bool
     @Pref("hideInFullscreenMode", "all") var hideInFullscreenMode: String   // "all" or "video"
     @Pref("hiddenApps", "") var hiddenApps: String                          // comma-separated bundle ids
+    @Pref("islandPlacement", "auto") var islandPlacement: String          // auto, edge or below
     @Pref("displayPreference", "all") var displayPreference: String         // "all", "cursor", "auto", "main", or display name
 
     // Quiet Mode (Settings ▸ Visibility, see IslandState.isQuiet)

@@ -145,6 +145,7 @@ struct SettingsView: View {
     @State private var recording = false
     @State private var accent: Color = Theme.accent
     @State private var perms: [Permission: Permissions.Status] = [:]
+    @State private var notificationEngine: NotificationWatcher.EngineStatus = .needsPermission
     @State private var permissionNote: String?
     @State private var copiedShortcutsPath = false
     @State private var clearedLocalData = false
@@ -170,7 +171,7 @@ struct SettingsView: View {
 
     private var hasPermissionIssue: Bool {
         guard !perms.isEmpty else { return false }
-        return !(perms[.accessibility]?.isGranted ?? true) || !(perms[.fullDiskAccess]?.isGranted ?? true)
+        return perms[.accessibility]?.grant == .denied || (settings.notificationsEnabled && notificationEngine == .needsPermission)
     }
 
     var body: some View {
@@ -396,9 +397,9 @@ struct SettingsView: View {
             SettingRow(
                 symbol: "command", tint: .purple,
                 title: "Command Launcher shortcut",
-                subtitle: AXIsProcessTrusted()
-                    ? "Global hotkey active across all apps"
-                    : "Grant Accessibility permission to intercept shortcut cleanly"
+                subtitle: Permissions.canInterceptKeys
+                    ? "Global shortcut access is available"
+                    : "Review key access under \(Permission.accessibility.title)"
             ) {
                 HStack(spacing: 8) {
                     Text(settings.hotkeyDescription.replacingOccurrences(of: "Space", with: " Space").trimmingCharacters(in: .whitespaces))
@@ -563,14 +564,13 @@ struct SettingsView: View {
     }
 
     private var notificationsModuleSection: some View {
-        let fdaOK = perms[.fullDiskAccess]?.isGranted ?? false
-        let axOK = perms[.accessibility]?.isGranted ?? false
+        let axOK = notificationEngine == .fullAndLive || notificationEngine == .liveOnly
         let (engineLabel, engineTint, engineDetail): (String, Color, String) = {
-            switch (fdaOK, axOK) {
-            case (true, true):  return ("Full + Live", .green, "Live banners and real macOS Notification Center history active")
-            case (true, false): return ("Full History", .green, "Notification Center active · grant Accessibility for instant banners")
-            case (false, true): return ("Live Active", .blue, "Capturing live banners · add Full Disk Access for history")
-            case (false, false): return ("Setup Needed", .orange, "Grant Accessibility or Full Disk Access in Privacy to mirror alerts")
+            switch notificationEngine {
+            case .fullAndLive: return ("History + Live", .green, "Live banners and Notification Center history are active")
+            case .fullOnly: return ("History", .green, "History is available. Allow Notification Center control for instant banners.")
+            case .liveOnly: return ("Live", .blue, "Capturing live banners. History is optional.")
+            case .needsPermission: return ("Setup Needed", .orange, "Review Notification Center access in Privacy")
             }
         }()
 
@@ -602,14 +602,14 @@ struct SettingsView: View {
                     title: "Replace native banners",
                     subtitle: axOK
                         ? "Dismisses top-right macOS banners so only KramaIsland shows"
-                        : "Requires Accessibility permission to dismiss original macOS banners"
+                        : "Allow control of Notification Center to dismiss original banners"
                 ) {
                     HStack(spacing: 8) {
                         if settings.replaceSystemNotificationBanner {
                             if axOK {
                                 statusIndicator("Active", tint: .green)
                             } else {
-                                Button("Allow…") { Permissions.ask(.accessibility) }
+                                Button("Allow…") { Permissions.requestControl(of: Permissions.notificationCenterID) }
                                     .controlSize(.small)
                             }
                         }
@@ -712,7 +712,7 @@ struct SettingsView: View {
                     title: "Replace native volume popup",
                     subtitle: volume.isInterceptingKeys
                         ? "Hardware volume keys show KramaIsland instead of macOS OSD"
-                        : "Requires Accessibility permission to hide the default overlay"
+                        : "Key interception is off. The macOS volume popup stays available."
                 ) {
                     HStack(spacing: 8) {
                         if settings.replaceSystemVolumeHUD {
@@ -905,6 +905,15 @@ struct SettingsView: View {
                 subtitle: "Quick countdown presets with progress ring and completion chime",
                 isOn: $settings.timerEnabled
             )
+            if settings.timerEnabled && TimerLiveActivity.supported {
+                SettingDivider()
+                SettingToggleRow(
+                    symbol: "livephoto", tint: .orange,
+                    title: "Timer Live Activity",
+                    subtitle: "Show the countdown in the macOS Dynamic Island or menu bar. Hidden in Quiet Mode.",
+                    isOn: $settings.timerLiveActivityEnabled
+                )
+            }
             SettingDivider()
             SettingToggleRow(
                 symbol: "doc.on.clipboard.fill", tint: .teal,
@@ -1012,6 +1021,24 @@ struct SettingsView: View {
             }
             .padding(3)
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Island position").font(.system(size: 12.5, weight: .medium))
+                    Text("Automatic leaves the system Dynamic Island clear on built-in touch displays.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Picker("Island position", selection: $settings.islandPlacement) {
+                    Text("Automatic").tag("auto")
+                    Text("Top edge").tag("edge")
+                    Text("Below menu bar").tag("below")
+                }
+                .labelsHidden()
+                .frame(width: 160)
+            }
 
             if screens.count > 1 {
                 HStack(alignment: .center, spacing: 8) {
@@ -1196,7 +1223,8 @@ struct SettingsView: View {
         let targets = NotchGeometry.targetScreens
         return targets.map { s in
             let w = Int(s.frame.width), h = Int(s.frame.height)
-            let kind = s.safeAreaInsets.top > 0 ? "Notch" : "External"
+            let geo = NotchGeometry(screen: s)
+            let kind = geo.floatsBelowMenu ? "Below menu bar" : (geo.hasNotch ? "Notch" : "Top edge")
             return "\(s.localizedName) · \(w)×\(h) · \(kind)"
         }.joined(separator: "\n")
     }
@@ -1204,8 +1232,9 @@ struct SettingsView: View {
     // MARK: - Privacy & Permissions
 
     private var permissionsPane: some View {
-        let grantedCore = Permission.coreCases.filter { perms[$0]?.isGranted == true }.count
-        let allCoreReady = grantedCore == Permission.coreCases.count
+        let core = Permission.coreCases.filter { $0 != .fullDiskAccess || settings.notificationsEnabled }
+        let grantedCore = core.filter { perms[$0]?.isGranted == true }.count
+        let allCoreReady = grantedCore == core.count
         let emerald = Color(red: 0.19, green: 0.82, blue: 0.35)
 
         return VStack(alignment: .leading, spacing: 18) {
@@ -1238,7 +1267,7 @@ struct SettingsView: View {
                         statusIndicator(
                             allCoreReady
                                 ? "All Core Ready"
-                                : "\(grantedCore) of \(Permission.coreCases.count) Core Active",
+                                : "\(grantedCore) of \(core.count) Core Active",
                             tint: allCoreReady ? emerald : .orange
                         )
                     }
@@ -1308,7 +1337,7 @@ struct SettingsView: View {
 
             // Unified macOS Permissions (Core + Hardware + Automation)
             SettingSection("macOS Permissions") {
-                ForEach(Array(Permission.coreCases.enumerated()), id: \.element.id) { idx, p in
+                ForEach(Array(core.enumerated()), id: \.element.id) { idx, p in
                     if idx > 0 { SettingDivider() }
                     permissionRow(p)
                 }
@@ -1354,7 +1383,7 @@ struct SettingsView: View {
                 }
             }
 
-            if !(perms[.fullDiskAccess]?.isGranted ?? false) {
+            if settings.notificationsEnabled && !(perms[.fullDiskAccess]?.isGranted ?? false) {
                 let inApplications = Bundle.main.bundleURL.path.hasPrefix("/Applications/")
                 HStack(spacing: 12) {
                     Image(systemName: "bell.badge.fill")
@@ -1363,17 +1392,26 @@ struct SettingsView: View {
                         .frame(width: 28, height: 28)
                         .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Finish Notification History Setup")
+                        Text("Optional notification history")
                             .font(.system(size: 12, weight: .semibold))
-                        Text(inApplications
-                             ? "Click + in Full Disk Access, choose KramaIsland from Applications, toggle it on, then relaunch."
-                             : "Click + in Full Disk Access and choose KramaIsland (or Reveal App and drag it in), then relaunch.")
+                        Text(Permissions.scopedAccess
+                             ? "In Full Disk Access, select KramaIsland and allow the Notification Center folder. Relaunch if needed."
+                             : (inApplications
+                                ? "Add KramaIsland from Applications in Full Disk Access, then relaunch."
+                                : "Use Reveal to locate KramaIsland, add it in Full Disk Access, then relaunch."))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
                     HStack(spacing: 6) {
+                        if Permissions.scopedAccess {
+                            Button("Folder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([NotificationWatcher.databaseURL.deletingLastPathComponent()])
+                            }
+                            .controlSize(.small)
+                            .help("Reveal the Notification Center database folder")
+                        }
                         Button("Reveal") {
                             NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
                         }
@@ -1528,7 +1566,7 @@ struct SettingsView: View {
         let targetScreen = selectedSizeScreen
         let refW = max(1280, targetScreen?.frame.width ?? 1512)
         let refH = max(800, targetScreen?.frame.height ?? 982)
-        let showsNotchStyle = targetScreen.map { $0.safeAreaInsets.top > 0 } ?? true
+        let showsNotchStyle = targetScreen.map { NotchGeometry(screen: $0).hasNotch } ?? true
 
         let presets: [(String, Double, Double, Double, Double)] = [
             ("Mini", 400, 340, 0, 0),
@@ -2002,8 +2040,13 @@ struct SettingsView: View {
     // MARK: - Permission helpers
 
     private func refreshPermissions() {
+        let engine = IslandState.shared?.notificationWatcher.engineStatus ?? .needsPermission
+        if notificationEngine != engine { notificationEngine = engine }
         var next: [Permission: Permissions.Status] = [:]
-        for p in Permission.allCases { next[p] = Permissions.status(p) }
+        for p in Permission.allCases {
+            if p == .fullDiskAccess && !settings.notificationsEnabled { continue }
+            next[p] = Permissions.status(p)
+        }
         if next != perms { perms = next }
     }
 
@@ -2015,7 +2058,10 @@ struct SettingsView: View {
 
         switch (s.grant, s.stale) {
         case (.granted, _):
-            badgeText = "Allowed"; badgeColor = .green; iconTint = .green
+            badgeText = p == .fullDiskAccess && Permissions.scopedAccess ? "Readable" : "Allowed"
+            badgeColor = .green; iconTint = .green
+        case (.limited, _):
+            badgeText = "Limited"; badgeColor = .blue; iconTint = .blue
         case (.denied, true):
             badgeText = "Needs Reset"; badgeColor = .orange; iconTint = .orange
         case (.denied, false):
@@ -2045,7 +2091,7 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            if s.isGranted {
+            if s.isGranted || s.grant == .limited {
                 Button("Manage") { PrivacyPane.open(p.pane) }
                     .controlSize(.small)
                     .help("Review or revoke \(p.title) in System Settings")
@@ -2053,7 +2099,7 @@ struct SettingsView: View {
                 HStack(spacing: 6) {
                     Button(p.hasPrompt ? "Allow…" : "Open Settings") { Permissions.ask(p) }
                         .controlSize(.small)
-                    if s.grant == .denied {
+                    if s.grant == .denied && !Permissions.scopedAccess {
                         Button("Reset…") { repair(p) }
                             .controlSize(.small)
                     }
@@ -2079,7 +2125,7 @@ struct SettingsView: View {
     private func confirmResetAll() {
         let alert = NSAlert()
         alert.messageText = "Reset all of KramaIsland's permissions?"
-        alert.informativeText = "macOS forgets every grant KramaIsland has: Accessibility, Full Disk Access, Calendar, Automation, Bluetooth and Camera. It asks again on next use; Full Disk Access is added again by hand. KramaIsland relaunches afterwards."
+        alert.informativeText = "macOS will forget all permissions granted to KramaIsland, including selected apps and folders. KramaIsland will relaunch. Review access again in Privacy & Security."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Reset and Relaunch")
         alert.addButton(withTitle: "Cancel")

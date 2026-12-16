@@ -94,7 +94,7 @@ final class NotchPanel: NSPanel {
         guard needsOrder else { return }
 
         if let liveScreen = NSScreen.screens.first(where: { $0.displayID == displayID }),
-           liveScreen.frame != geometry.screen.frame {
+           NotchGeometry(screen: liveScreen) != geometry {
             reposition(to: NotchGeometry(screen: liveScreen), forceReorder: true)
             return
         }
@@ -113,8 +113,8 @@ final class NotchPanel: NSPanel {
         if hidesOnDeactivate { hidesOnDeactivate = false }
         if alphaValue < 0.99 { alphaValue = 1.0 }
 
-        let sf = geo.screen.frame
-        let size = AppSettings.shared.sizeProfile(for: geo.screen)
+        let sf = geo.islandFrame
+        let size = AppSettings.shared.sizeProfile(forDisplayID: geo.displayID)
         let maxBodyW = max(IslandLayout.launcherWidth, 680, size.clampedWidth + 110)
         let width = min(sf.width, max(Self.fixedWidth, maxBodyW + 84))
         let height = min(sf.height, max(Self.fixedHeight, size.clampedHeight + 230))
@@ -152,7 +152,6 @@ final class NotchPanel: NSPanel {
 
     func isPointInsideIsland(_ pt: NSPoint, extraMargin: CGFloat = 0) -> Bool {
         guard !hiddenByPolicy else { return false }
-        let sf = geometry.screen.frame
         let layout = state.layout(for: displayID)
         let rendered = state.renderedSurfaceSize(for: displayID)
 
@@ -174,13 +173,8 @@ final class NotchPanel: NSPanel {
             bottomPad = 10 + extraMargin
         }
 
-        let rect = NSRect(
-            x: sf.midX - width / 2 - horizontalPad,
-            y: sf.maxY - height - bottomPad,
-            width: width + horizontalPad * 2,
-            height: height + bottomPad + 4
-        )
-        return rect.contains(pt)
+        return geometry.containsIslandPoint(pt, width: width, height: height,
+                                            horizontalPad: horizontalPad, bottomPad: bottomPad)
     }
 
     override func resignKey() {
@@ -396,7 +390,7 @@ final class NotchPanelManager {
             for screen in targets {
                 let id = screen.displayID
                 guard let panel = panels[id] else { needsSync = true; break }
-                if panel.geometry.screen.frame != screen.frame {
+                if panel.geometry != NotchGeometry(screen: screen) {
                     needsSync = true
                     break
                 }
@@ -539,7 +533,7 @@ final class NotchPanelManager {
             if mode != .volume && mode != .banner && mode != .securityAlert && AppSettings.shared.displayPreference != "cursor" {
                 let nearAnyTop = panels.values.contains { panel in
                     guard !panel.hiddenByPolicy else { return false }
-                    let sf = panel.geometry.screen.frame
+                    let sf = panel.geometry.islandFrame
                     return pt.y >= sf.maxY - 140 && pt.x >= sf.minX && pt.x <= sf.maxX
                 }
                 if !nearAnyTop { return }
