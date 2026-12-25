@@ -9,11 +9,13 @@ struct FaceScanGlyph: View {
     var body: some View {
         Group {
             switch engine.phase {
-            case .scanning where !reduceMotion && !Motion.reduce:
+            case .searching where !reduceMotion && !Motion.reduce,
+                 .scanning where !reduceMotion && !Motion.reduce:
                 TimelineView(.animation(minimumInterval: 1 / 60)) { frame in
                     artwork(elapsed: frame.date.timeIntervalSince(engine.scanStartedAt))
                 }
-            case .verified where !reduceMotion && !Motion.reduce:
+            case .verified where !reduceMotion && !Motion.reduce,
+                 .cameraMatched where !reduceMotion && !Motion.reduce:
                 let start = engine.phaseStartedAt
                 let frames = (0...24).map { start.addingTimeInterval(Double($0) / 60) }
                 TimelineView(.explicit(frames)) { frame in
@@ -64,13 +66,11 @@ struct FaceScanArtwork: View {
                 let acquire = still ? 1 : min(1, elapsed / 0.32)
                 focusInset = -1.4 * pow(1 - acquire, 3)
                 frameTint = blue.opacity(0.65 + 0.35 * min(1, max(0, progress)))
-            case .verified:
+            case .verified, .cameraMatched:
                 let t = still ? 1 : min(1, elapsed / 0.38)
                 check = t * t * (3 - 2 * t)
                 frameTint = UI.semanticPositive.opacity(0.72)
                 faceOpacity = max(0, 1 - check * 3)
-            case .cameraMatched:
-                frameTint = blue
             case .ownerConfirmation:
                 symbol = "touchid"
                 frameTint = blue
@@ -115,15 +115,29 @@ struct FaceScanArtwork: View {
                 face.fill(outline, with: .color(blue.opacity(0.09 * faceOpacity)))
                 face.stroke(outline, with: .color(white.opacity(0.83 * faceOpacity)),
                             style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
-                var contours = Path()
-                for y in [11.5, 16.0, 20.5] {
-                    contours.move(to: CGPoint(x: 6, y: y))
-                    contours.addQuadCurve(to: CGPoint(x: 26, y: y), control: CGPoint(x: 16, y: y + 4))
-                }
-                contours.move(to: CGPoint(x: 15, y: 5))
-                contours.addQuadCurve(to: CGPoint(x: 16, y: 27), control: CGPoint(x: 21, y: 16))
                 face.clip(to: outline)
-                face.stroke(contours, with: .color(white.opacity(0.38 * faceOpacity)), lineWidth: 0.9)
+                // Fixed artwork in the viewfinder, independent of the user's face measurements.
+                let ink = GraphicsContext.Shading.color(white.opacity(faceOpacity * 0.94))
+                for x in [12.7, 19.3] {
+                    face.fill(Path(ellipseIn: CGRect(x: x - 0.92, y: 13.1, width: 1.84, height: 2.5)), with: ink)
+                }
+                var features = Path()
+                features.move(to: CGPoint(x: 16, y: 14))
+                features.addLine(to: CGPoint(x: 15.35, y: 17.55))
+                features.addQuadCurve(to: CGPoint(x: 16.75, y: 18), control: CGPoint(x: 15.15, y: 18.2))
+                features.move(to: CGPoint(x: 13, y: 20.3))
+                features.addQuadCurve(to: CGPoint(x: 19, y: 20.3), control: CGPoint(x: 16, y: 22.7))
+                face.stroke(features, with: ink, style: StrokeStyle(lineWidth: 1.15, lineCap: .round, lineJoin: .round))
+                var mesh = Path()
+                for x in [10.2, 21.8] {
+                    mesh.move(to: CGPoint(x: 16, y: 7.5))
+                    mesh.addLine(to: CGPoint(x: x, y: 11.5))
+                    mesh.addLine(to: CGPoint(x: x, y: 17.5))
+                    mesh.addLine(to: CGPoint(x: 16, y: 24.5))
+                    mesh.move(to: CGPoint(x: x, y: 17.5))
+                    mesh.addLine(to: CGPoint(x: 16, y: 11))
+                }
+                face.stroke(mesh, with: .color(blue.opacity(0.28 * faceOpacity)), lineWidth: 0.55)
                 if let y = scanY {
                     let band = CGRect(x: 5, y: y - 6, width: 22, height: 6)
                     face.fill(Path(band), with: .linearGradient(Gradient(colors: [.clear, blue.opacity(0.66)]),

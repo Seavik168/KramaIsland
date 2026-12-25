@@ -5,20 +5,49 @@ struct FaceScanSettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var engine = FaceScanEngine.shared
 
-    private let emerald = Color(red: 0.19, green: 0.82, blue: 0.35)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var section = Section.scan
+    private let emerald = Color.mint
+    private enum Section: String, CaseIterable {
+        case scan = "Scan options", privacy = "Protection", activity = "Activity"
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            heroProfileCard
-            Group {
-                unlockWakeSection
-                protectionSection
-                recentActivitySection
+        VStack(alignment: .leading, spacing: 16) {
+            if let scene = engine.enrollmentScene {
+                Group {
+                    if engine.isEnrolling { liveEnrollmentStage }
+                    else { enrollmentCard(scene) }
+                }
+                .padding(18)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.09)))
+            } else {
+                ownerSummaryCard
+                Picker("Face Scan settings", selection: $section) {
+                    ForEach(Section.allCases, id: \.self) { tab in Text(tab.rawValue).tag(tab) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Face Scan settings")
+                Group {
+                    switch section {
+                    case .scan: unlockWakeSection
+                    case .privacy: protectionSection
+                    case .activity: recentActivitySection
+                    }
+                }
+                .disabled(engine.isAuthenticatingPassword)
             }
-            .disabled(engine.enrollmentScene != nil || engine.isAuthenticatingPassword)
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: engine.isEnrolling)
-        .onAppear { if !engine.isEnrolled { engine.loadProfile() } }
+        .animation(reduceMotion || Motion.reduce ? nil : Motion.quick, value: engine.enrollmentScene)
+        .onAppear {
+            engine.refreshCameraPermission()
+            if !engine.isEnrolled { engine.loadProfile() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            engine.refreshCameraPermission()
+        }
         .onDisappear {
             engine.cancelSettingsChanges()
             MouseSoundController.shared.clearPreviewHover()
@@ -26,31 +55,9 @@ struct FaceScanSettingsView: View {
         .onChange(of: settings.faceScanEnabled) { _ in engine.syncAwayGuard() }
         .onChange(of: settings.faceScanAwayAutoLock) { _ in engine.syncAwayGuard() }
         .onChange(of: settings.faceScanAwayDelay) { _ in engine.syncAwayGuard() }
-    }
-
-    // MARK: - Hero Owner Profile & Live Setup Stage
-
-    private var heroProfileCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if engine.isEnrolling {
-                liveEnrollmentStage
-                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
-            } else if let scene = engine.enrollmentScene {
-                enrollmentCard(scene)
-            } else {
-                ownerSummaryCard
-                    .transition(.opacity)
-            }
+        .onChange(of: settings.faceScanPrivacyRelockMinutes) { _ in
+            engine.syncShadeRelockPolicy(shadeOpen: IslandState.shared?.isShadeOpen ?? false)
         }
-        .padding(18)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(
-                    engine.isEnrolling ? emerald.opacity(0.28) : Color.primary.opacity(0.08),
-                    lineWidth: 1
-                )
-        )
     }
 
     /// Require macOS verification to turn off protection even when a profile is unavailable.
@@ -87,213 +94,91 @@ struct FaceScanSettingsView: View {
     }
 
     private var ownerSummaryCard: some View {
-        HStack(alignment: .center, spacing: 18) {
-            ownerEmblem
-
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text("Face Scan")
-                        .font(.system(size: 15, weight: .semibold))
-
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(statusDotColor)
-                            .frame(width: 6, height: 6)
-                        Text(statusSummaryLabel)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(statusTextColor)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    Toggle(
-                        "",
-                        isOn: protectedToggleBinding(
-                            for: \.faceScanEnabled,
-                            disableReason: "turn off MacBook Face Scan protection"
-                        )
-                    )
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .disabled(engine.isAuthenticatingPassword)
-                }
-
-                Text(ownerCaptionText)
-                    .font(.system(size: 12))
-                    .foregroundStyle(ownerCaptionColor)
-                    .lineSpacing(1.5)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if !engine.passwordAuthNotice.isEmpty {
-                    HStack(spacing: 5) {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text(engine.passwordAuthNotice)
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .foregroundStyle(.orange)
-                    .transition(.opacity)
-                }
-
-                HStack(spacing: 8) {
-                    Button {
-                        engine.showEnrollmentIntroduction()
-                    } label: {
-                        HStack(spacing: 6) {
-                            if engine.isAuthenticatingPassword {
-                                ProgressView()
-                                    .controlSize(.mini)
-                                Text("Verifying…")
-                            } else {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                Text(engine.isEnrolled ? "Update Face" : "Set Up Face Scan")
-                            }
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
-                    .disabled(engine.isAuthenticatingPassword)
-                    .onHover { MouseSoundController.shared.setPreviewHover($0) }
-                    .help("Verify with macOS before starting Face Scan setup")
-
-                    Button("Test Scan") {
-                        engine.startScan(reason: .manual)
-                    }
-                    .controlSize(.regular)
-                    .disabled(engine.isAuthenticatingPassword || !engine.isEnrolled)
-                    .onHover { MouseSoundController.shared.setPreviewHover($0) }
-                    .help("Run a live Face Scan under your notch")
-
-                    if engine.cameraPermissionDenied {
-                        Button("Camera Settings…") {
-                            PrivacyPane.open(PrivacyPane.camera)
-                        }
-                        .controlSize(.regular)
-                        .tint(.orange)
-                    }
-
-                    Spacer(minLength: 4)
-
-                    if engine.isEnrolled || engine.hasLegacyProfile {
-                        Button("Reset") {
-                            engine.resetEnrolledFaceWithPasswordVerification()
-                        }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .disabled(engine.isAuthenticatingPassword)
-                        .help("Verify with macOS to erase the saved face profile")
-                    }
-                }
-                .padding(.top, 4)
-            }
+        FaceProfilePanel(
+            enabled: protectedToggleBinding(for: \.faceScanEnabled, disableReason: "turn off Face Scan protection"),
+            enrolled: engine.isEnrolled, legacy: engine.hasLegacyProfile,
+            cameraDenied: engine.cameraPermissionDenied, sampleCount: engine.enrolledSampleCount,
+            busy: engine.isAuthenticatingPassword,
+            notice: engine.passwordAuthNotice.isEmpty ? engine.profileStorageNotice : engine.passwordAuthNotice,
+            setup: engine.showEnrollmentIntroduction,
+            test: { engine.startScan(reason: .manual) },
+            camera: { PrivacyPane.open(PrivacyPane.camera) },
+            reset: engine.resetEnrolledFaceWithPasswordVerification
+        ) {
+            FaceScanGlyph(engine: engine, size: 40)
         }
-    }
-
-    private var statusDotColor: Color {
-        if !settings.faceScanEnabled { return Color.secondary.opacity(0.45) }
-        if engine.cameraPermissionDenied { return .orange }
-        return engine.isEnrolled ? emerald : .orange
-    }
-
-    private var statusTextColor: Color {
-        if !settings.faceScanEnabled { return .secondary }
-        if engine.cameraPermissionDenied { return .orange }
-        return engine.isEnrolled ? emerald : .secondary
-    }
-
-    private var statusSummaryLabel: String {
-        if !settings.faceScanEnabled { return "Off" }
-        if engine.cameraPermissionDenied { return "Camera Required" }
-        if engine.isEnrolled { return "Active" }
-        if engine.hasLegacyProfile { return "Setup Required" }
-        return "Not Set Up"
-    }
-
-    private var ownerCaptionText: String {
-        if !engine.profileStorageNotice.isEmpty { return engine.profileStorageNotice }
-        if !engine.enrollStatusText.isEmpty {
-            return engine.enrollStatusText
-        }
-        if engine.isEnrolled {
-            return "\(engine.ownerDisplayName) · \(engine.enrolledSampleCount) samples · Stored in macOS Keychain"
-        }
-        return "Set up a camera profile for \(engine.ownerDisplayName). A match can open the Privacy Shield or reveal protected Shade items."
-    }
-
-    private var ownerCaptionColor: Color {
-        if !engine.profileStorageNotice.isEmpty || engine.cameraPermissionDenied { return .orange }
-        if !engine.enrollStatusText.isEmpty, engine.isEnrolled { return emerald }
-        return .secondary
     }
 
     private var ownerEmblem: some View {
-        FaceScanGlyph(engine: engine, size: 45)
-            .frame(width: 72, height: 72)
-            .background(Color(white: 0.075), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .opacity(settings.faceScanEnabled ? 1 : 0.55)
+        FaceScanGlyph(engine: engine, size: 40)
+            .frame(width: 68, height: 68)
+            .background(Color(red: 0.09, green: 0.085, blue: 0.14), in: Circle())
+            .overlay(Circle().strokeBorder(emerald.opacity(0.40)))
     }
 
     private func enrollmentCard(_ scene: FaceEnrollmentScene) -> some View {
         let replacing = engine.isEnrolled || engine.hasLegacyProfile
-        return HStack(spacing: 18) {
-            ownerEmblem
-            VStack(alignment: .leading, spacing: 9) {
-                switch scene {
-                case .introduction:
-                    Text(replacing ? "Replace your face profile" : "Set up Face Scan").font(.headline)
-                    Text("Verify with macOS to start the camera. Make sure only your face is visible. Look ahead, turn slightly to either side, then look back.")
-                    Text("You’ll confirm again before saving to Keychain. No photos are saved.")
-                    HStack {
-                        Button("Verify and Start") { engine.startEnrollmentWithPasswordVerification() }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(engine.isAuthenticatingPassword)
-                        Button("Cancel") { engine.cancelEnrollment() }
-                    }
-                case .capture:
-                    Text(engine.enrollStatusText)
-                    Button("Cancel") { engine.cancelEnrollment() }
-                case .review:
-                    Text(replacing ? "Replace the saved profile?" : "Save your face profile?").font(.headline)
-                    Text("The camera is off. Confirm with macOS only if you were the person in the frame. Cancel to discard this capture.")
-                    HStack {
-                        Button(replacing ? "Verify and Replace" : "Verify and Save") { engine.confirmEnrollment() }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(engine.isAuthenticatingPassword)
-                        Button("Cancel") { engine.cancelEnrollment() }
-                    }
-                case .saving:
-                    Text("Saving to Keychain…")
-                case .ready:
-                    Label("Face Scan is ready", systemImage: "checkmark.circle.fill").font(.headline)
-                    Text("Look at the camera and hold still for a moment to scan.")
-                    Button("Done") { engine.cancelEnrollment() }
-                case .failed(let message):
-                    Text("Setup incomplete").font(.headline)
-                    Text(message)
-                    HStack {
-                        if engine.cameraPermissionDenied {
-                            Button("Camera Settings…") { PrivacyPane.open(PrivacyPane.camera) }
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 16) {
+                ownerEmblem
+                VStack(alignment: .leading, spacing: 9) {
+                    switch scene {
+                    case .introduction:
+                        Text(replacing ? "Replace your face profile" : "Set up Face Scan").font(.headline)
+                        Text("Verify with macOS to start the camera. Keep only your face in view and follow the three steps below.")
+                        Text("Confirm again to save the profile in Keychain. No photos are saved.").foregroundStyle(.secondary)
+                        HStack {
+                            Button("Verify and Start") { engine.startEnrollmentWithPasswordVerification() }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(engine.isAuthenticatingPassword)
+                            Button("Cancel") { engine.cancelEnrollment() }
                         }
-                        Button("Try Again") {
-                            engine.cancelEnrollment()
-                            engine.showEnrollmentIntroduction()
+                    case .capture:
+                        Text(engine.enrollStatusText)
+                        Button("Cancel") { engine.cancelEnrollment() }
+                    case .review:
+                        Text(replacing ? "Replace the saved profile?" : "Save your face profile?").font(.headline)
+                        Text("The camera is off. Confirm with macOS only if you were the person in the frame. Cancel discards these samples.")
+                        HStack {
+                            Button(replacing ? "Verify and Replace" : "Verify and Save") { engine.confirmEnrollment() }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(engine.isAuthenticatingPassword)
+                            Button("Cancel") { engine.cancelEnrollment() }
                         }
-                        Button("Close") { engine.cancelEnrollment() }
+                    case .saving:
+                        Text("Saving to Keychain…")
+                    case .ready:
+                        Label("Face Scan is ready", systemImage: "checkmark.circle.fill").font(.headline)
+                        Text(settings.faceScanRequireGesture ? "Follow the mouth gesture prompt, then hold still." : "Look at the camera and hold still for a moment to scan.")
+                        Button("Done") { engine.cancelEnrollment() }
+                    case .failed(let message):
+                        Text("Setup incomplete").font(.headline)
+                        Text(message)
+                        HStack {
+                            if engine.cameraPermissionDenied {
+                                Button("Camera Settings…") { PrivacyPane.open(PrivacyPane.camera) }
+                            }
+                            Button("Try Again") {
+                                engine.cancelEnrollment()
+                                engine.showEnrollmentIntroduction()
+                            }
+                            Button("Close") { engine.cancelEnrollment() }
+                        }
                     }
                 }
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.system(size: 12))
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if scene == .introduction || scene == .review {
+                FacePoseGuide(count: scene == .review ? FaceSetupPose.total : 0)
+            }
         }
     }
 
     private var liveEnrollmentStage: some View {
-        let previewSize: CGFloat = 192
-        let dialSize: CGFloat = 238
+        let previewSize: CGFloat = 168
+        let count = FaceSetupPose.sampleCount(progress: engine.enrollProgress)
 
         return VStack(spacing: 16) {
             HStack(alignment: .center, spacing: 8) {
@@ -312,9 +197,8 @@ struct FaceScanSettingsView: View {
                 .controlSize(.small)
             }
 
-            ZStack {
-                Circle()
-                    .fill(Color.black)
+            FaceSampleDial(count: count, diameter: previewSize) {
+                Color.black
                     .frame(width: previewSize, height: previewSize)
 
                 if let session = engine.enrollPreviewSession {
@@ -383,21 +267,9 @@ struct FaceScanSettingsView: View {
                         lineWidth: 1.25
                     )
                     .frame(width: previewSize, height: previewSize)
-                    .animation(.easeOut(duration: 0.14), value: engine.enrollFaceLocked)
+                    .animation(reduceMotion || Motion.reduce ? nil : .easeOut(duration: 0.14), value: engine.enrollFaceLocked)
 
-                Circle()
-                    .stroke(Color.primary.opacity(0.10), lineWidth: 5)
-                    .frame(width: previewSize + 18, height: previewSize + 18)
-                    .overlay {
-                        Circle()
-                            .trim(from: 0, to: engine.enrollProgress)
-                            .stroke(emerald, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .animation(Motion.quick, value: engine.enrollProgress)
-                    }
-                    .accessibilityHidden(true)
             }
-            .frame(width: dialSize, height: dialSize)
 
             VStack(spacing: 4) {
                 Text(engine.enrollStatusText.isEmpty ? "Position your face in the frame" : engine.enrollStatusText)
@@ -405,11 +277,12 @@ struct FaceScanSettingsView: View {
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
 
-                Text("Keep only your face in view · \(Int((engine.enrollProgress * 100).rounded()))% captured")
+                Text("\(count) of \(FaceSetupPose.total) samples captured")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
+            FacePoseGuide(count: count)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
@@ -418,9 +291,9 @@ struct FaceScanSettingsView: View {
     // MARK: - Section 1: Wake & Privacy Shield
 
     private var unlockWakeSection: some View {
-        SettingSection("Wake & Privacy Shield") {
+        SettingSection("Scanning and wake") {
             SettingRow(symbol: "rectangle.expand.vertical", tint: .secondary, title: "Scan presentation",
-                       subtitle: "Choose how a scan appears in the island.") {
+                       subtitle: "Expanded shows the scan purpose and live face guide.") {
                 Picker("Scan presentation", selection: $settings.faceScanExpanded) {
                     Text("Compact").tag(false)
                     Text("Expanded").tag(true)
@@ -432,8 +305,8 @@ struct FaceScanSettingsView: View {
             SettingDivider()
             SettingRow(
                 symbol: "lock.shield", tint: .indigo,
-                title: "Privacy Shield after sleep & lid close",
-                subtitle: "Covers your session on wake. A matching face opens the shield automatically."
+                title: "Privacy Shield on wake",
+                subtitle: "A face match opens the shield after sleep or lid close."
             ) {
                 HStack(spacing: 8) {
                     Button("Lock Screen Settings…") {
@@ -473,15 +346,15 @@ struct FaceScanSettingsView: View {
             SettingDivider()
             SettingToggleRow(
                 symbol: "lock.open.fill", tint: .blue,
-                title: "Verify after macOS unlock",
-                subtitle: "Runs Face Scan immediately after waking or unlocking the macOS Lock Screen",
+                title: "Check after macOS unlock",
+                subtitle: "Check for a match after you wake or unlock your Mac.",
                 isOn: protectedToggleBinding(for: \.faceScanOnWake, disableReason: "disable Face Scan after unlock")
             )
             SettingDivider()
             SettingToggleRow(
                 symbol: "touchid", tint: .pink,
-                title: "Offer macOS authentication after a failed scan",
-                subtitle: "Offers Touch ID or MacBook password after 3 failed Face Scan attempts",
+                title: "Offer Touch ID or password",
+                subtitle: "Use macOS verification if a scan fails.",
                 isOn: $settings.faceScanTouchIDFallback
             )
         }
@@ -494,7 +367,7 @@ struct FaceScanSettingsView: View {
             SettingToggleRow(
                 symbol: "figure.walk.departure", tint: .orange,
                 title: "Away Auto-Lock",
-                subtitle: "Locks automatically when you step away with zero camera use while typing",
+                subtitle: "Check for your presence after a period of inactivity.",
                 isOn: protectedToggleBinding(for: \.faceScanAwayAutoLock, disableReason: "disable Away Auto-Lock")
             )
             if settings.faceScanAwayAutoLock {
@@ -519,7 +392,7 @@ struct FaceScanSettingsView: View {
                     symbol: "lock.shield", tint: .secondary,
                     title: "Lock action",
                     subtitle: settings.faceScanAwayLockMode == "shield"
-                        ? "Uses the in-app Privacy Shield; macOS login still requires your normal authentication"
+                        ? "Covers the session with the in-app Privacy Shield."
                         : "Locks macOS natively requiring Touch ID or password"
                 ) {
                     Picker("", selection: verifiedSelection(\.faceScanAwayLockMode, reason: "change the Away Auto-Lock action")) {
@@ -547,7 +420,11 @@ struct FaceScanSettingsView: View {
             SettingRow(
                 symbol: "eye.slash.fill", tint: .teal,
                 title: "Protect private Shade content",
-                subtitle: "Unlock Notes, Tasks, Clipboard and Notifications for this visit. Closing the Shade locks them again."
+                subtitle: settings.faceScanPrivacyRelockMinutes == 0
+                    ? "Locks Notes, Tasks, Clipboard and Notifications every time you close the island."
+                    : settings.faceScanPrivacyRelockMinutes < 0
+                        ? "Unlock Notes, Tasks, Clipboard and Notifications once until your Mac sleeps or locks."
+                        : "Unlock Notes, Tasks, Clipboard and Notifications for \(settings.faceScanPrivacyRelockMinutes) minutes without rescanning."
             ) {
                 HStack(spacing: 8) {
                     if settings.faceScanPrivacyLock, engine.isPrivacyUnlocked {
@@ -565,6 +442,23 @@ struct FaceScanSettingsView: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .disabled(engine.isAuthenticatingPassword)
+                }
+            }
+            if settings.faceScanPrivacyLock {
+                SettingDivider()
+                SettingRow(
+                    symbol: "clock.arrow.circlepath", tint: .secondary,
+                    title: "Re-lock Shade after",
+                    subtitle: "How long private items stay unlocked after a scan (always locks on Mac sleep or screen lock)"
+                ) {
+                    Picker("", selection: $settings.faceScanPrivacyRelockMinutes) {
+                        Text("Every close").tag(0)
+                        Text("5 minutes").tag(5)
+                        Text("15 minutes").tag(15)
+                        Text("Until lock").tag(-1)
+                    }
+                    .labelsHidden()
+                    .frame(width: 128)
                 }
             }
             SettingDivider()

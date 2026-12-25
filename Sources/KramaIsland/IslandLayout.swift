@@ -133,7 +133,7 @@ struct IslandLayout: Equatable {
         case .hello:
             return min(maxScreenBody, max(w + 136, 336))
         case .faceScan:
-            return min(maxScreenBody, max(w + 76, 268))
+            return min(maxScreenBody, max(w + 76, 306))
         case .volume:
             return min(compactOpen, max(w + 180, 384))
         case .activity:

@@ -26,9 +26,38 @@ enum FaceSamplePolicy {
     }
 }
 
+/// One source of truth for the three poses in the capture loop and the setup guide.
+enum FaceSetupPose: Int, CaseIterable {
+    case straight, turn, center
+
+    static let total = 8
+
+    static func sampleCount(progress: Double) -> Int {
+        guard progress.isFinite else { return 0 }
+        return Int((min(1, max(0, progress)) * Double(total)).rounded())
+    }
+
+    static func current(after count: Int) -> Self? {
+        switch count {
+        case 0...2: return .straight
+        case 3...4: return .turn
+        case 5..<total: return .center
+        default: return nil
+        }
+    }
+
+    var prompt: String {
+        switch self {
+        case .straight: return "Look straight at the camera"
+        case .turn: return "Turn slightly to either side"
+        case .center: return "Look straight ahead again"
+        }
+    }
+}
+
 /// Collect samples in order. Keep the actual samples here so a reset also drops the anchor.
 struct FaceSetupSequence<Sample> {
-    static var requiredCount: Int { 8 }
+    static var requiredCount: Int { FaceSetupPose.total }
     private(set) var samples: [Sample] = []
     private var lastBox: CGRect?
     private var lastTime: TimeInterval?
@@ -38,12 +67,7 @@ struct FaceSetupSequence<Sample> {
     var complete: Bool { samples.count == Self.requiredCount }
     var progress: Double { Double(samples.count) / Double(Self.requiredCount) }
     var prompt: String {
-        switch samples.count {
-        case 0...2: return "Look straight at the camera"
-        case 3...4: return "Turn slightly to either side"
-        case 5...7: return "Look straight ahead again"
-        default: return "Capture complete"
-        }
+        FaceSetupPose.current(after: samples.count)?.prompt ?? "Capture complete"
     }
 
     mutating func reset() { self = Self() }
@@ -68,15 +92,15 @@ struct FaceSetupSequence<Sample> {
         }
         lastBox = box
         lastTime = time
-        guard !complete else { return prompt }
+        guard let pose = FaceSetupPose.current(after: samples.count) else { return prompt }
         let delta = yaw - baseline
-        switch samples.count {
-        case 0...2:
+        switch pose {
+        case .straight:
             guard abs(yaw) <= 0.18 else { return prompt }
-        case 3...4:
+        case .turn:
             guard abs(delta) >= 0.14, abs(yaw) <= 0.48,
                   direction == 0 || delta * direction > 0 else { return prompt }
-        default:
+        case .center:
             guard abs(delta) <= 0.10, abs(yaw) <= 0.18 else { return prompt }
         }
         guard let candidate = sample() else { return "Hold still in good light" }
@@ -84,9 +108,9 @@ struct FaceSetupSequence<Sample> {
             reset()
             return "Face changed. Look straight ahead to restart."
         }
-        if samples.count < 3 {
+        if pose == .straight {
             baseline += (yaw - baseline) / Double(samples.count + 1)
-        } else if samples.count == 3 {
+        } else if pose == .turn && direction == 0 {
             direction = delta
         }
         samples.append(candidate)

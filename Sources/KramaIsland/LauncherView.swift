@@ -160,8 +160,24 @@ struct LauncherView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(selected ? tint.opacity(0.18) : tint.opacity(0.10), in: shape)
-        .overlay(shape.strokeBorder(selected ? tint.opacity(0.40) : tint.opacity(0.20), lineWidth: 1))
+        .background(
+            LinearGradient(
+                colors: [tint.opacity(selected ? 0.24 : 0.14), tint.opacity(selected ? 0.10 : 0.05)],
+                startPoint: .top,
+                endPoint: .bottom
+            ),
+            in: shape
+        )
+        .overlay(
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [tint.opacity(selected ? 0.52 : 0.28), tint.opacity(0.10)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 0.85
+            )
+        )
         .contentShape(shape)
         .padding(.bottom, 4)
     }
@@ -214,8 +230,17 @@ struct LauncherView: View {
         }
         .padding(.horizontal, 11)
         .frame(height: 36)
-        .background(selected ? Color.white.opacity(0.11) : Color.clear, in: shape)
-        .overlay(shape.strokeBorder(selected ? UI.cardEdge : LinearGradient(colors: [.clear], startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
+        .background {
+            if selected {
+                shape.fill(UI.glassTileGradient(active: true, hovering: false))
+            }
+        }
+        .overlay(
+            shape.strokeBorder(
+                selected ? UI.tileActiveEdge : LinearGradient(colors: [.clear], startPoint: .top, endPoint: .bottom),
+                lineWidth: 0.7
+            )
+        )
         .contentShape(shape)
     }
 
@@ -248,7 +273,7 @@ struct LauncherView: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 34)
-        .background(Color.white.opacity(0.025))
+        .background(Color.black.opacity(0.20))
     }
 
     private func footerHint(keys: String, label: String) -> some View {
@@ -258,7 +283,8 @@ struct LauncherView: View {
                 .foregroundStyle(UI.secondaryText)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
-                .background(UI.controlFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .background(UI.glassControlGradient(hovering: false), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(UI.controlEdge, lineWidth: 0.55))
             Text(label)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(UI.tertiaryText)

@@ -43,9 +43,10 @@ struct NotchView: View {
         let compact = layout.mode == .collapsed || layout.mode == .compact
         let radius = g.floatsBelowMenu && compact ? layout.compactHeight(g) / 2 : layout.cornerRadius
         let shape = IslandSurfaceShape(radius: radius, shoulder: shoulder)
-        let usesGlassSurface = (layout.mode == .shade || layout.mode == .launcher || layout.mode == .smartTiling || layout.mode == .expanded || layout.mode == .securityAlert)
+        let usesGlassSurface = !compact
         let seasonal = settings.christmasThemeEnabled && layout.mode != .collapsed
         let showsTrim = seasonal && [.shade, .expanded, .launcher, .hello].contains(layout.mode)
+        let translucent = settings.translucentShade && !reduceTransparency
         return IslandSurfaceLayout(mode: layout.mode) {
             content(layout, g)
         }
@@ -60,32 +61,41 @@ struct NotchView: View {
                                        center: ChristmasPalette.lightSource, startRadius: 0,
                                        endRadius: layout.bodyWidth(g) * 0.48)
                     }
-                } else if layout.hasDock {
-                    if settings.translucentShade && !reduceTransparency {
-                        IslandGlassBackdrop()
-                        LinearGradient(stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black.opacity(0.95), location: 0.24),
-                            .init(color: Color(red: 0.09, green: 0.065, blue: 0.15).opacity(0.64), location: 0.65),
-                            .init(color: Color(red: 0.22, green: 0.16, blue: 0.31).opacity(0.60), location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                        RadialGradient(colors: [Color.purple.opacity(0.12), .clear],
-                                       center: .bottomTrailing, startRadius: 0, endRadius: layout.bodyWidth(g) * 0.60)
-                    } else {
-                        Color(white: 0.075)
-                    }
-                    Color.black.frame(height: g.contentInset)
                 } else if usesGlassSurface {
-                    ZStack(alignment: .top) {
-                        IslandGlassBackdrop()
-                        Color.black.opacity(settings.translucentShade ? 0.76 : 0.94)
-                        // Keep the top notch strip pure black so it melts invisibly into the hardware bezel.
+                    if translucent {
+                        IslandGlassBackdrop(material: .hudWindow)
                         LinearGradient(
-                            colors: [.black, .black.opacity(0.92), .clear],
+                            stops: [
+                                .init(color: g.floatsBelowMenu ? UI.glassObsidianTop.opacity(0.76) : .black, location: 0.0),
+                                .init(color: g.floatsBelowMenu ? UI.glassObsidianTop.opacity(0.72) : .black.opacity(0.92), location: layout.hasDock ? 0.16 : 0.22),
+                                .init(color: UI.glassObsidianMid.opacity(layout.hasDock ? 0.62 : 0.68), location: 0.58),
+                                .init(color: UI.glassObsidianBottom.opacity(layout.hasDock ? 0.54 : 0.62), location: 1.0),
+                            ],
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                        .frame(height: g.notchHeight + 28)
+                        // Subtle top-center cool optical glass sheen for depth without muddy tinting.
+                        RadialGradient(
+                            colors: [.white.opacity(0.065), .white.opacity(0.015), .clear],
+                            center: .top,
+                            startRadius: 0,
+                            endRadius: layout.bodyWidth(g) * 0.58
+                        )
+                    } else {
+                        LinearGradient(
+                            colors: [UI.glassObsidianTop, UI.glassObsidianMid],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                    // Keep the hardware notch clearance pure black so it melts invisibly into the display bezel.
+                    if !g.floatsBelowMenu {
+                        LinearGradient(
+                            colors: [.black, .black.opacity(0.94), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: g.contentInset + 14)
                     }
                 } else {
                     Color.black
@@ -107,24 +117,38 @@ struct NotchView: View {
             if layout.mode == .securityAlert, let alert = state.securityAlert {
                 IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
                     .stroke(
-                        LinearGradient(colors: [alert.severity.tint.opacity(0.50), alert.severity.tint.opacity(0.18)],
-                                       startPoint: .top, endPoint: .bottom),
-                        lineWidth: 0.9
+                        LinearGradient(
+                            stops: [
+                                .init(color: alert.severity.tint.opacity(0.62), location: 0.0),
+                                .init(color: alert.severity.tint.opacity(0.28), location: 0.55),
+                                .init(color: alert.severity.tint.opacity(0.18), location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.95
                     )
                     .allowsHitTesting(false)
-            } else if layout.mode != .collapsed && layout.mode != .compact {
+            } else if !compact {
                 IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
                     .stroke(
-                        LinearGradient(colors: [Color.white.opacity(seasonal ? 0.18 : (usesGlassSurface ? 0.16 : 0.05)), .white.opacity(0.08)],
-                                       startPoint: .top, endPoint: .bottom),
-                        lineWidth: 0.75
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color.white.opacity(seasonal ? 0.22 : (translucent ? 0.28 : 0.16)), location: 0.0),
+                                .init(color: Color.white.opacity(translucent ? 0.13 : 0.09), location: 0.45),
+                                .init(color: Color.white.opacity(translucent ? 0.085 : 0.06), location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.85
                     )
                     .padding(.bottom, layout.dockInset)
                     .allowsHitTesting(false)
             } else if !g.hasNotch {
                 // Crisp subtle glass edge on external / non-notch displays so the resting pill reads cleanly.
                 IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
-                    .stroke(Color.white.opacity(0.11), lineWidth: 0.6)
+                    .stroke(UI.glassRim, lineWidth: 0.65)
                     .allowsHitTesting(false)
             }
         }
@@ -133,9 +157,9 @@ struct NotchView: View {
             // CoreAnimation never re-rasterizes the full view subtree to build a shadow mask.
             if shadowOpacity(layout) > 0 {
                 shape
-                    .fill(Color.black.opacity(layout.hasDock ? 0.42 : 1))
+                    .fill(Color.black.opacity(translucent ? 0.44 : 1))
                     .padding(.bottom, layout.dockInset)
-                    .shadow(color: .black.opacity(shadowOpacity(layout)), radius: 12, y: 5)
+                    .shadow(color: .black.opacity(shadowOpacity(layout)), radius: 14, y: 6)
             }
         }
         .background(
@@ -476,8 +500,8 @@ struct NotchView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(UI.tileFill, in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous).strokeBorder(UI.tileStroke, lineWidth: 0.7))
+        .background(UI.glassTileGradient(active: false, hovering: false), in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous).strokeBorder(UI.tileEdge, lineWidth: 0.7))
         .contentShape(Rectangle())
         .onTapGesture { state.open(note) }
     }
@@ -509,8 +533,8 @@ struct NotchView: View {
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 7)
-        .background(UI.tileFill, in: shape)
-        .overlay(shape.strokeBorder(UI.tileStroke, lineWidth: 0.7))
+        .background(UI.glassTileGradient(active: false, hovering: false), in: shape)
+        .overlay(shape.strokeBorder(UI.tileEdge, lineWidth: 0.7))
         .contentShape(shape)
         .onTapGesture { if let pane = hint.settingsPane { PrivacyPane.open(pane) } }
         .help(isAction ? "\(hint.text) Click to open System Settings." : hint.text)
@@ -543,8 +567,8 @@ struct NotchView: View {
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 7)
-        .background(UI.tileFill, in: shape)
-        .overlay(shape.strokeBorder(UI.tileStroke, lineWidth: 0.7))
+        .background(UI.glassTileGradient(active: false, hovering: false), in: shape)
+        .overlay(shape.strokeBorder(UI.tileEdge, lineWidth: 0.7))
         .contentShape(shape)
         .onTapGesture { UpdateAlertWindowController.shared.show(release: release, isPreview: false) }
         .help("View what's new in KramaIsland \(release.version)")
@@ -886,7 +910,8 @@ struct BatteryBadge: View {
                 }
                 .padding(.horizontal, 8)
                 .frame(height: 24)
-                .background(UI.controlFill, in: Capsule())
+                .background(UI.glassControlGradient(hovering: false), in: Capsule())
+                .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.6))
             }
             .buttonStyle(MonoPressableButtonStyle())
             .accessibilityLabel("Battery Settings")
@@ -943,10 +968,10 @@ private struct HoverQuickStrip: View {
                     }
                     .padding(.horizontal, 8)
                     .frame(height: 22)
-                    .background(volumeHovering ? UI.tileHoverFill : UI.tileFill, in: Capsule())
+                    .background(UI.glassTileGradient(active: false, hovering: volumeHovering), in: Capsule())
                     .overlay(
                         Capsule().strokeBorder(
-                            volumeHovering ? Color.white.opacity(0.14) : UI.tileStroke,
+                            volumeHovering ? UI.controlHoverEdge : UI.controlEdge,
                             lineWidth: 0.6
                         )
                     )
@@ -968,22 +993,5 @@ private struct HoverQuickStrip: View {
                 )
             }
         }
-    }
-}
-
-/// Real macOS frosted dark glassmorphism backdrop for the open Control Center & Launcher surfaces.
-private struct IslandGlassBackdrop: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .hudWindow
-        view.blendingMode = .behindWindow
-        view.state = .active
-        view.appearance = NSAppearance(named: .darkAqua)
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        nsView.material = .hudWindow
-        nsView.state = .active
     }
 }

@@ -344,19 +344,22 @@ struct SmartTilingIslandView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                isHovered ? UI.activeSurface
-                    : (assigned != nil ? UI.tileActiveFill : (isPicking ? UI.tileHoverFill : UI.tileFill)),
-                in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
-            )
+            .background {
+                let shape = RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
+                if isHovered {
+                    shape.fill(UI.activeSurfaceGradient)
+                } else {
+                    shape.fill(UI.glassTileGradient(active: assigned != nil, hovering: isPicking))
+                }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
                     .strokeBorder(
-                        isHovered ? Color.white.opacity(0.85)
-                            : (assigned != nil ? UI.tileActiveStroke : Color.white.opacity(isPicking ? 0.30 : 0.14)),
+                        isHovered ? Color.white.opacity(0.88)
+                            : (assigned != nil ? UI.tileActiveStroke : Color.white.opacity(isPicking ? 0.34 : 0.16)),
                         style: assigned != nil || isHovered
-                            ? StrokeStyle(lineWidth: 0.85)
-                            : StrokeStyle(lineWidth: 0.85, dash: [4, 3])
+                            ? StrokeStyle(lineWidth: 0.8)
+                            : StrokeStyle(lineWidth: 0.8, dash: [4, 3])
                     )
             )
             .contentShape(RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
@@ -580,14 +583,14 @@ private struct LayoutPreviewCard: View {
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
         .background(
-            isHovered ? UI.tileActiveFill : UI.tileFill,
+            UI.glassTileGradient(active: isHovered, hovering: isHovered),
             in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
                 .strokeBorder(
-                    isHovered ? Color.white.opacity(0.42) : UI.tileStroke,
-                    lineWidth: isHovered ? 1.1 : 0.7
+                    isHovered ? UI.tileActiveEdge : UI.tileEdge,
+                    lineWidth: isHovered ? 0.95 : 0.7
                 )
         )
         .animation(UI.smoothTransition, value: isHovered)
@@ -605,11 +608,11 @@ private struct LayoutMiniDiagram: View {
             let innerH = max(1, geo.size.height - pad * 2)
 
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.white.opacity(0.035))
+                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                    .fill(UI.insetSurfaceFill)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(Color.white.opacity(highlighted ? 0.22 : 0.08), lineWidth: 0.65)
+                        RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                            .strokeBorder(Color.white.opacity(highlighted ? 0.28 : 0.10), lineWidth: 0.65)
                     )
 
                 ForEach(layout.slots) { slot in

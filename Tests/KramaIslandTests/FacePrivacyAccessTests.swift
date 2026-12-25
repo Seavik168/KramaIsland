@@ -95,6 +95,42 @@ final class FacePrivacyAccessTests: XCTestCase {
         XCTAssertFalse(access.shadeUnlocked)
         XCTAssertEqual(access.finish(current, approved: true, sessionAvailable: true, shadePresented: true), .unlockShield)
     }
+
+    func testTimedRelockSurvivesShadeCloseAndExpiresOrLocksImmediately() {
+        var access = FacePrivacyAccess()
+        XCTAssertEqual(
+            access.finishCameraMatch(for: .unlockPrivacy, sessionAvailable: true, shieldActive: false,
+                                     shadePresented: true, relock: .after(900), now: 100),
+            .unlockPrivacy
+        )
+        XCTAssertTrue(access.shadeUnlocked)
+        access.hideShade(now: 130)
+        XCTAssertTrue(access.shadeUnlocked, "Closing the island within the grace period must not force another scan")
+        access.expireIfNeeded(now: 999)
+        XCTAssertTrue(access.shadeUnlocked)
+        access.expireIfNeeded(now: 1000)
+        XCTAssertFalse(access.shadeUnlocked)
+
+        // Session unlock survives closes until explicit lock / sleep / screen lock
+        XCTAssertEqual(
+            access.finishCameraMatch(for: .unlockPrivacy, sessionAvailable: true, shieldActive: false,
+                                     shadePresented: true, relock: .untilLock, now: 2000),
+            .unlockPrivacy
+        )
+        access.hideShade(now: 99999)
+        XCTAssertTrue(access.shadeUnlocked)
+        access.lock()
+        XCTAssertFalse(access.shadeUnlocked)
+    }
+
+    func testSwitchingPolicyToOnCloseLocksImmediatelyWhenShadeClosed() {
+        var access = FacePrivacyAccess()
+        _ = access.finishCameraMatch(for: .unlockPrivacy, sessionAvailable: true, shieldActive: false,
+                                     shadePresented: true, relock: .after(900), now: 100)
+        XCTAssertTrue(access.shadeUnlocked)
+        access.applyRelockPolicy(.onClose, shadeOpen: false, now: 120)
+        XCTAssertFalse(access.shadeUnlocked)
+    }
 }
 
 final class FaceSettingsAuthorizationTests: XCTestCase {

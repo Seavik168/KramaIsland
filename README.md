@@ -4,7 +4,7 @@
   <p><strong>A native, 120 fps Dynamic Island for macOS — media, volume, window tiling, notifications, clipboard &amp; launcher in one seamless obsidian surface.</strong></p>
 
   <p>
-    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.26-0A84FF?style=flat-square" alt="Version 1.6.26" /></a>
+    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.27-0A84FF?style=flat-square" alt="Version 1.6.27" /></a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/architecture-Apple%20Silicon-111827?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/Swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
@@ -101,7 +101,7 @@ Open **Settings ▸ Face Scan ▸ Set Up Face Scan**. Verify with macOS to start
 
 Profiles created before guided setup need to be replaced once. Canceling setup leaves the existing profile untouched. Use **Reset** to erase it after macOS verification.
 
-For everyday scans, look at the camera and hold still briefly. **Require a mouth gesture** adds an optional movement check. A photo or recording may fool a camera check. A match opens the requested Privacy Shield or protected Shade items immediately. Closing the Shade ends access. After a manual lock, choose **Scan Face** to start. Touch ID or your Mac password remains available as an alternative. Use the macOS Lock Screen to lock the whole Mac.
+For everyday scans, look at the camera and hold still briefly. **Require a mouth gesture** adds an optional movement check. A photo or recording may fool a camera check. A match opens the requested Privacy Shield or protected Shade items immediately, and **Settings ▸ Face Scan ▸ Re-lock private items** lets you keep protected Shade tabs unlocked for `15 min` (default), `5 min`, `Every close`, or `Until Mac locks`. After a manual lock, choose **Scan Face** to start. Touch ID or your Mac password remains available as an alternative. Use the macOS Lock Screen to lock the whole Mac.
 
 ### Privacy-First Architecture & Very High Security Guard
 - **100% On-Device Security Guard (`Very High` Level)** — Real-time `~/Downloads` and `~/Library/Caches` malware drop watchers, **Deep Hidden Files & Patched Apps Scanner** (dot-executables, macOS `chflags UF_HIDDEN` stealth items, cracked/dylib-injected apps, `CorePatch` leftovers, `/Library/PrivilegedHelperTools`, and Browser `NativeMessagingHosts`), native Apple `Security.framework` code-signature & fake Apple app detection (`Finder.app` / `com.apple.*` impersonators), Background Task Management (`sfltool dumpbtm`) and `LaunchAgents`/`LaunchDaemons` persistence guard, `setuid`-root privilege escalation detection, Chrome/Chromium remote-debugging port (`9222`) cookie-theft guard, active remote-control/RAT alerts (SSH, VNC, AnyDesk, TeamViewer, RustDesk), drag-to-notch **Scan File**, one-click **Stop Process** / **Move to Trash**, and a **10-point macOS Security Posture** dashboard in **Settings ▸ Security**.
@@ -137,20 +137,20 @@ swift run
 For native Live Activities, build the app bundle with Xcode 27.3 or later. A bare `swift run` uses the in-app timer. The host still targets macOS 13, and only the WidgetKit extension requires macOS 27.3.
 
 ```bash
-scripts/make-dmg.sh 1.6.26 --app-only   # prints the signed app path under .build
+scripts/make-dmg.sh 1.6.27 --app-only   # prints the signed app path under .build
 ```
 
 To build a signed `.app` bundle and distributable `.dmg`:
 
 ```bash
 scripts/signing-identity.sh   # one-time setup: creates stable "KramaIsland Developer" cert
-scripts/make-dmg.sh 1.6.26    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
+scripts/make-dmg.sh 1.6.27    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
 ```
 
 To publish a new release so every user automatically receives an update alert:
 
 ```bash
-scripts/release.sh 1.6.26      # builds, signs, pushes, and publishes GitHub Release with DMG
+scripts/release.sh 1.6.27      # builds, signs, pushes, and publishes GitHub Release with DMG
 ```
 
 For a new version, use a Git signing key registered with the publishing account on GitHub. After merging each repository’s release commit, run the app repository’s `scripts/sign-release-tag.sh vX.Y.Z <merge-commit>` from that checkout. The helper accepts a tag once GitHub verifies its signature and target. Use `gh release create --verify-tag` when publishing manually.

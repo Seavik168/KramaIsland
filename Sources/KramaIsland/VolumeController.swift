@@ -1192,11 +1192,13 @@ struct VolumeHUDView: View {
             Button {
                 volume.toggleMute(showHUD: true)
             } label: {
+                let shape = RoundedRectangle(cornerRadius: 10.5, style: .continuous)
                 ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isMutedState && volume.isControlSupported
-                              ? UI.danger.opacity(0.18)
-                              : Color.white.opacity(0.11))
+                    shape.fill(
+                        isMutedState && volume.isControlSupported
+                            ? LinearGradient(colors: [UI.danger.opacity(0.26), UI.danger.opacity(0.12)], startPoint: .top, endPoint: .bottom)
+                            : UI.glassControlGradient(hovering: false)
+                    )
                     Image(systemName: volume.speakerSymbol)
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(iconTint)
@@ -1204,16 +1206,15 @@ struct VolumeHUDView: View {
                 }
                 .frame(width: 34, height: 34)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(
-                            isMutedState && volume.isControlSupported
-                            ? UI.danger.opacity(0.35)
-                            : Color.white.opacity(0.10),
-                            lineWidth: 0.75
-                        )
+                    shape.strokeBorder(
+                        isMutedState && volume.isControlSupported
+                            ? LinearGradient(colors: [UI.danger.opacity(0.48), UI.danger.opacity(0.14)], startPoint: .top, endPoint: .bottom)
+                            : UI.controlEdge,
+                        lineWidth: 0.75
+                    )
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MonoPressableButtonStyle())
             .help(volume.isMuted ? "Unmute" : "Mute")
 
             // Output caption, percentage, and interactive smooth track
@@ -1278,11 +1279,12 @@ struct VolumeHUDView: View {
             let fillWidth = w * frac
 
             ZStack(alignment: .leading) {
-                // Recessed capsule track
+                // Recessed smoked glass capsule track
                 Capsule()
-                    .fill(Color.white.opacity(0.15))
+                    .fill(Color.black.opacity(0.32))
+                    .overlay(Capsule().fill(Color.white.opacity(0.12)))
                     .overlay(
-                        Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5)
+                        Capsule().strokeBorder(UI.insetSurfaceEdge, lineWidth: 0.6)
                     )
 
                 // Luminous animated volume fill
@@ -1367,8 +1369,8 @@ struct InlineVolumeRow: View {
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
-        .background(UI.cardFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(UI.cardEdge, lineWidth: 1))
+        .background(UI.cardGlassGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(UI.cardEdge, lineWidth: 0.75))
     }
 }
 
@@ -1423,9 +1425,16 @@ struct ShadeVolumeCard: View {
                                 .font(.system(size: 7, weight: .bold))
                         }
                         .foregroundStyle(showDevices ? UI.onActiveSurface : UI.secondaryText)
-                        .padding(.horizontal, 5.5)
+                        .padding(.horizontal, 6)
                         .frame(height: 18)
-                        .background(showDevices ? UI.activeSurface : UI.controlFill, in: Capsule())
+                        .background {
+                            if showDevices {
+                                Capsule().fill(UI.activeSurfaceGradient)
+                            } else {
+                                Capsule().fill(UI.glassControlGradient(hovering: false))
+                            }
+                        }
+                        .overlay(Capsule().strokeBorder(showDevices ? UI.tileActiveEdge : UI.controlEdge, lineWidth: 0.55))
                         .contentShape(Capsule())
                     }
                     .buttonStyle(MonoPressableButtonStyle())

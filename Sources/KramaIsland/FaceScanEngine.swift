@@ -432,7 +432,9 @@ final class FaceScanEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
     @Published private(set) var auditLog: [FaceSecurityEvent] = []
 
     var onScanStateChanged: ((Bool) -> Void)?
+    var onTouchIDPromptWillAppear: ((FaceScanReason) -> Void)?
     var presentShadeForApproval: (() -> Bool)?
+    private var shadeRelockWork: DispatchWorkItem?
 
     private enum CaptureMode {
         case none
@@ -546,6 +548,7 @@ final class FaceScanEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
 
     private override init() {
         super.init()
+        refreshCameraPermission()
         loadAuditLog()
         loadProfile()
     }
@@ -1186,6 +1189,7 @@ final class FaceScanEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
               let context = privacyAccess.begin(for: purpose ?? activeReason) else { return }
         let requestedPurpose = purpose ?? activeReason
         activeReason = requestedPurpose
+        onTouchIDPromptWillAppear?(requestedPurpose)
         stopCameraCapture()
         retryScanWork?.cancel()
         cameraWakeRetryWork?.cancel()
@@ -1208,13 +1212,21 @@ final class FaceScanEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
                 let available = !self.isScreenLocked && !Self.isSystemScreenLockedNow()
                 let presentShade = success && available && requestedPurpose == .unlockPrivacy
                     && self.presentShadeForApproval?() == true
-                guard let authorized = self.privacyAccess.finish(context, approved: success,
-                                                                 sessionAvailable: available, shadePresented: presentShade) else {
+                let now = CACurrentMediaTime()
+                guard let authorized = self.privacyAccess.finish(
+                    context,
+                    approved: success,
+                    sessionAvailable: available,
+                    shadePresented: presentShade,
+                    relock: self.currentShadeRelockPolicy,
+                    now: now
+                ) else {
                     self.phase = .notRecognized(detail: "Authentication incomplete", lockingMac: false)
                     self.showTouchIDFallback = true
                     self.scheduleDismiss(after: 3)
                     return
                 }
+                if authorized == .unlockPrivacy { self.scheduleShadeRelockIfNeeded(now: now) }
                 self.finishVerification(for: authorized, outcome: .touchID, detail: "Verified by macOS")
             }
         }
@@ -1373,6 +1385,7 @@ final class FaceScanEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
             self.cancelAwayCountdown()
 
             guard self.isEnrolled else { self.beginCameraScan(reason: reason); return }
+            self.refreshCameraPermission()
             let auth = AVCaptureDevice.authorizationStatus(for: .video)
             switch auth {
             case .authorized:
@@ -1426,11 +1439,45 @@ final class FaceScanEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
         }
     }
 
+    private var currentShadeRelockPolicy: FacePrivacyAccess.ShadeRelockPolicy {
+        let minutes = AppSettings.shared.faceScanPrivacyRelockMinutes
+        if minutes < 0 { return .untilLock }
+        if minutes == 0 { return .onClose }
+        return .after(TimeInterval(minutes) * 60)
+    }
+
+    private func scheduleShadeRelockIfNeeded(now: TimeInterval = CACurrentMediaTime()) {
+        shadeRelockWork?.cancel()
+        shadeRelockWork = nil
+        guard privacyAccess.shadeUnlocked, let until = privacyAccess.shadeUnlockedUntil, until.isFinite else { return }
+        let delay = max(0.1, until - now)
+        let work = DispatchWorkItem { [weak self] in
+            self?.privacyAccess.expireIfNeeded(now: CACurrentMediaTime())
+        }
+        shadeRelockWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    func syncShadeRelockPolicy(shadeOpen: Bool) {
+        let now = CACurrentMediaTime()
+        privacyAccess.applyRelockPolicy(currentShadeRelockPolicy, shadeOpen: shadeOpen, now: now)
+        scheduleShadeRelockIfNeeded(now: now)
+    }
+
     func shadeDidClose() {
-        if privacyAccess.shadeUnlocked { privacyAccess.hideShade() }
+        let now = CACurrentMediaTime()
+        if privacyAccess.shadeUnlocked {
+            privacyAccess.hideShade(now: now)
+            if !privacyAccess.shadeUnlocked {
+                shadeRelockWork?.cancel()
+                shadeRelockWork = nil
+            }
+        }
     }
 
     func lockPrivacyNow() {
+        shadeRelockWork?.cancel()
+        shadeRelockWork = nil
         if activeReason == .unlockPrivacy && phase != .idle { cancelScanOnMain() }
         privacyAccess.lock()
         Feedback.tap()
@@ -1440,7 +1487,7 @@ final class FaceScanEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
         let runOnMain = { [weak self] in
             guard let self else { return }
             let invitation = self.currentEnrollRunID()
-            self.cameraPermissionDenied = false
+            self.refreshCameraPermission()
             let auth = AVCaptureDevice.authorizationStatus(for: .video)
             switch auth {
             case .authorized:
@@ -1523,7 +1570,15 @@ final class FaceScanEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
 
     // MARK: - Private Camera Pipelines
 
+    /// Query the grant without starting a session or displaying a permission prompt.
+    func refreshCameraPermission() {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        let denied = status == .denied || status == .restricted
+        if cameraPermissionDenied != denied { cameraPermissionDenied = denied }
+    }
+
     private func showPermissionNeeded() {
+        refreshCameraPermission()
         scanStartedAt = Date()
         phaseStartedAt = Date()
         scanProgress = 0
@@ -2007,6 +2062,8 @@ final class FaceScanEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
                     return
                 }
                 self.isEnrolling = false
+                self.enrollProgress = 1
+                self.enrollStatusText = "Capture complete"
                 self.enrollPreviewSession = nil
                 self.pendingProfile = profile
                 self.enrollmentScene = .review
@@ -2116,12 +2173,19 @@ final class FaceScanEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
             // Returning the Shade changes IslandState. Do this outside the mutating access call.
             let presented = enabled && reason == .unlockPrivacy && !self.isShieldActive
                 && self.presentShadeForApproval?() == true
+            let now = CACurrentMediaTime()
             guard let authorized = self.privacyAccess.finishCameraMatch(
-                for: reason, sessionAvailable: enabled, shieldActive: self.isShieldActive, shadePresented: presented
+                for: reason,
+                sessionAvailable: enabled,
+                shieldActive: self.isShieldActive,
+                shadePresented: presented,
+                relock: self.currentShadeRelockPolicy,
+                now: now
             ) else {
                 self.cancelScanOnMain()
                 return
             }
+            if authorized == .unlockPrivacy { self.scheduleShadeRelockIfNeeded(now: now) }
             self.finishVerification(for: authorized, outcome: .verified, detail: "Unlocked with Face Scan")
         }
     }

@@ -127,8 +127,20 @@ struct HomeSystem: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity)
-        .background(Color(white: 0.065).opacity(0.91), in: RoundedRectangle(cornerRadius: 13))
-        .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.white.opacity(0.10), lineWidth: 0.7))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+            ZStack {
+                shape.fill(UI.insetSurfaceFill)
+                shape.fill(
+                    LinearGradient(
+                        colors: [.white.opacity(0.08), .white.opacity(0.025)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(UI.cardEdge, lineWidth: 0.75))
         .help(label + " · " + percent)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)

@@ -80,7 +80,23 @@ struct WidgetEditor: View {
             }.disabled(!available && !onHome)
         }
         .padding(.horizontal, 7).frame(height: 32)
-        .background(target == widget ? UI.info.opacity(0.23) : UI.cardFill, in: RoundedRectangle(cornerRadius: 10))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            if target == widget {
+                shape.fill(LinearGradient(colors: [UI.info.opacity(0.28), UI.info.opacity(0.14)], startPoint: .top, endPoint: .bottom))
+            } else {
+                shape.fill(UI.glassTileGradient(active: false, hovering: false))
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(
+                    target == widget
+                        ? LinearGradient(colors: [UI.info.opacity(0.55), UI.info.opacity(0.18)], startPoint: .top, endPoint: .bottom)
+                        : UI.tileEdge,
+                    lineWidth: 0.65
+                )
+        )
         .contentShape(Rectangle())
         .help(available ? widget.title : "Disabled in Settings › Modules")
     }
