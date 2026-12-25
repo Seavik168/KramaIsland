@@ -873,6 +873,15 @@ struct SettingsView: View {
                 subtitle: "Live progress ring for active downloads in ~/Downloads",
                 isOn: $settings.downloadsEnabled
             )
+            if settings.downloadsEnabled && DownloadLiveActivity.supported {
+                SettingDivider()
+                SettingToggleRow(
+                    symbol: "livephoto", tint: .cyan,
+                    title: "Downloads Live Activity",
+                    subtitle: "Mirror active ~/Downloads progress in the macOS Dynamic Island or menu bar. Hidden in Quiet Mode.",
+                    isOn: $settings.downloadLiveActivityEnabled
+                )
+            }
             SettingDivider()
             SettingToggleRow(
                 symbol: "waveform.badge.mic", tint: .orange,
@@ -910,7 +919,7 @@ struct SettingsView: View {
                 SettingToggleRow(
                     symbol: "livephoto", tint: .orange,
                     title: "Timer Live Activity",
-                    subtitle: "Show the countdown in the macOS Dynamic Island or menu bar. Hidden in Quiet Mode.",
+                    subtitle: "Interactive countdown with Pause & Stop in the macOS Dynamic Island or menu bar. Hidden in Quiet Mode.",
                     isOn: $settings.timerLiveActivityEnabled
                 )
             }

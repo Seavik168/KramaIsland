@@ -96,6 +96,7 @@ final class AppSettings: ObservableObject {
     @Pref("weatherEnabled", true) var weatherEnabled: Bool
     @Pref("timerEnabled", true) var timerEnabled: Bool
     @Pref("timerLiveActivityEnabled", true) var timerLiveActivityEnabled: Bool
+    @Pref("downloadLiveActivityEnabled", true) var downloadLiveActivityEnabled: Bool
     @Pref("clipboardEnabled", true) var clipboardEnabled: Bool
     @Pref("downloadsEnabled", true) var downloadsEnabled: Bool
     @Pref("airDropEnabled", true) var airDropEnabled: Bool

@@ -449,6 +449,7 @@ final class BluetoothWatcher: NSObject {
 
 final class DownloadsWatcher {
     var onEvent: ((LiveActivity) -> Void)?
+    var onLiveActivityState: ((DownloadActivityState?) -> Void)?
     private var source: DispatchSourceFileSystemObject?
     private var timer: Timer?
     private var debounceWork: DispatchWorkItem?
@@ -506,6 +507,7 @@ final class DownloadsWatcher {
         }
 
         var updates: [LiveActivity] = []
+        var latestDownloadState: DownloadActivityState?
         for url in partials {
             let key = url.path
             let name = url.deletingPathExtension().lastPathComponent
@@ -523,6 +525,7 @@ final class DownloadsWatcher {
                 if size > 0 { subtitle = "Downloading… \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))" }
             }
             active.insert(key)
+            latestDownloadState = DownloadActivityState(fileName: name, subtitle: subtitle, progress: progress, completed: false)
             updates.append(LiveActivity(id: "dl.\(key)", kind: .download, symbol: "arrow.down.circle",
                                         title: name, subtitle: subtitle, progress: progress, tint: UI.info, duration: 0))
         }
@@ -536,7 +539,17 @@ final class DownloadsWatcher {
             completed.append((key, base, finished))
         }
 
+        if latestDownloadState == nil, let finished = completed.last(where: { $0.finishedPath != nil }) {
+            latestDownloadState = DownloadActivityState(
+                fileName: finished.base,
+                subtitle: "Download complete",
+                progress: 1.0,
+                completed: true
+            )
+        }
+
         guard !updates.isEmpty || !completed.isEmpty else { return }
+        let liveState = latestDownloadState
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             for act in updates { self.onEvent?(act) }
@@ -550,6 +563,7 @@ final class DownloadsWatcher {
                 ))
                 Feedback.tap()
             }
+            self.onLiveActivityState?(liveState)
         }
     }
 

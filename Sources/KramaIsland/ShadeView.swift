@@ -1849,6 +1849,12 @@ struct NotificationRow: View {
                     .font(UI.title(11))
                     .foregroundStyle(UI.primaryText)
                     .lineLimit(1)
+                if note.isFromiPhone {
+                    Image(systemName: "iphone")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(UI.info.opacity(0.9))
+                        .help("From iPhone Mirroring")
+                }
                 Spacer(minLength: 4)
                 if hovering {
                     IconButton(symbol: "xmark", size: 15, help: "Dismiss", action: onDismiss)

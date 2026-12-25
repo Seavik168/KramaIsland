@@ -4,7 +4,7 @@
   <p><strong>A native, 120 fps Dynamic Island for macOS — media, volume, window tiling, notifications, clipboard &amp; launcher in one seamless obsidian surface.</strong></p>
 
   <p>
-    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.24-0A84FF?style=flat-square" alt="Version 1.6.24" /></a>
+    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.25-0A84FF?style=flat-square" alt="Version 1.6.25" /></a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/architecture-Apple%20Silicon-111827?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/Swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
@@ -42,11 +42,13 @@ Built from scratch in **Swift, SwiftUI, AppKit, and CoreAudio** with zero extern
 
 ## Key Features
 
-### macOS 27.3 Support & Live Activities
+### macOS 27.3+ / 27.3.1 Support, Live Activities & Siri AI Skills
 
-- **Native timer Live Activity** — Start a timer from the Shade or launcher. macOS shows the countdown in the system Dynamic Island on supported Macs or in the menu bar. Pause, resume, or stop it from KramaIsland. Quiet Mode hides the Live Activity. Turn it off in **Settings ▸ Modules ▸ Shade Widgets ▸ Timer Live Activity**. The in-app timer works independently.
-- **Island position** — Under **Settings ▸ Visibility**, Automatic places the panel below the menu bar on built-in multi-touch displays and at the top edge elsewhere. Choose **Below menu bar** or **Top edge** to override this on all selected displays.
-- **Per-app permissions** — Choose the apps KramaIsland can tile in **System Settings ▸ Privacy & Security ▸ System & App Protection Override**. Live banners use access to Notification Center. Global key interception and notification history have separate checks. Existing grants stay in place on 27.3.
+- **Interactive Timer & Downloads Live Activities** — Start a timer from the Shade, launcher, or Siri to show an interactive countdown with native **Pause/Resume** and **Stop** controls (`LiveActivityIntent`) right inside the macOS 27.3+ system Dynamic Island or menu bar. Active `~/Downloads` transfers also mirror as a live progress Live Activity. Quiet Mode hides both automatically; toggle individually under **Settings ▸ Modules**.
+- **Native App Intents & Siri AI App Skills (`Skills.skillsc`)** — Exposes 9 `@AppIntent(.tool)` tools and Apple Shortcuts phrases (`StartTimerIntent`, `SetQuietModeIntent`, `SetKeepAwakeIntent`, `LockWithPrivacyShieldIntent`, `RunSecurityScanIntent`, `TileWindowsIntent`, `PostCustomIslandActivityIntent`, and timer controls) paired with compiled Siri AI `SKILL.md` workflows (`focus-session`, `privacy-and-security`, `workspace-control`).
+- **iPhone Mirroring & Continuity Notifications** — Recognizes mirrored iOS notifications (`com.apple.ScreenContinuity` / Continuity alerts), displays an `iPhone` source tag and corner badge in Dynamic Island banners and Inbox rows, and launches **iPhone Mirroring** in one click when an iOS app isn't installed on Mac.
+- **Adaptive Island Position** — Under **Settings ▸ Visibility**, Automatic places the panel below the menu bar on built-in multi-touch displays and at the top edge elsewhere. Choose **Below menu bar** or **Top edge** to override this on all selected displays.
+- **Per-App Permissions** — Choose the apps KramaIsland can tile in **System Settings ▸ Privacy & Security ▸ System & App Protection Override**. Live banners use access to Notification Center. Global key interception and notification history have separate checks. Existing grants stay in place on macOS 27.3 / 27.3.1+.
 
 ### Dynamic Island & Multi-Display
 - **Bezel-Matched Surface** — Measures the real physical notch from `NSScreen` with smooth concave top shoulders, balanced 34 pt live ears on notched MacBooks, and a unified compact Dynamic Island pill on non-notch and external monitors.
@@ -119,20 +121,20 @@ swift run
 For native Live Activities, build the app bundle with Xcode 27.3 or later. A bare `swift run` uses the in-app timer. The host still targets macOS 13, and only the WidgetKit extension requires macOS 27.3.
 
 ```bash
-scripts/make-dmg.sh 1.6.24 --app-only   # prints the signed app path under .build
+scripts/make-dmg.sh 1.6.25 --app-only   # prints the signed app path under .build
 ```
 
 To build a signed `.app` bundle and distributable `.dmg`:
 
 ```bash
 scripts/signing-identity.sh   # one-time setup: creates stable "KramaIsland Developer" cert
-scripts/make-dmg.sh 1.6.24    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
+scripts/make-dmg.sh 1.6.25    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
 ```
 
 To publish a new release so every user automatically receives an update alert:
 
 ```bash
-scripts/release.sh 1.6.24      # builds, signs, pushes, and publishes GitHub Release with DMG
+scripts/release.sh 1.6.25      # builds, signs, pushes, and publishes GitHub Release with DMG
 ```
 
 For a new version, use a Git signing key registered with the publishing account on GitHub. After merging each repository’s release commit, run the app repository’s `scripts/sign-release-tag.sh vX.Y.Z <merge-commit>` from that checkout. The helper accepts a tag once GitHub verifies its signature and target. Use `gh release create --verify-tag` when publishing manually.

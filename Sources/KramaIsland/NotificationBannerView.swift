@@ -201,6 +201,7 @@ struct NotificationBannerView: View {
         if hideBody { return ("lock.fill", UI.semanticWarning) }
         if activeOTP != nil { return ("key.fill", UI.info) }
         if activeURL != nil && note.isMeetingLink { return ("video.fill", UI.semanticPositive) }
+        if note.isFromiPhone { return ("iphone", UI.info) }
         return nil
     }
 
@@ -247,7 +248,11 @@ struct NotificationBannerView: View {
             }
 
             if isHovered {
-                compactBannerAction(title: "Open", symbol: "arrow.up.forward.app.fill", action: onOpen)
+                compactBannerAction(
+                    title: note.isFromiPhone ? "iPhone" : "Open",
+                    symbol: note.isFromiPhone ? "iphone" : "arrow.up.forward.app.fill",
+                    action: onOpen
+                )
                 if !hideBody, !note.body.isEmpty || !note.title.isEmpty {
                     compactBannerAction(title: copiedText ? "Copied" : "Copy", symbol: copiedText ? "checkmark" : "doc.on.doc") {
                         let text = [note.title, note.subtitle, note.body].filter { !$0.isEmpty }.joined(separator: "\n")

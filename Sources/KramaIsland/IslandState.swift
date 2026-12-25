@@ -199,6 +199,8 @@ final class IslandState: ObservableObject {
     let activities = ActivityCenter.shared
     let timer = TimerEngine()
     let timerLiveActivity = TimerLiveActivity.make()
+    let downloadLiveActivity = DownloadLiveActivity.make()
+    private var activeDownloadLiveState: DownloadActivityState?
     let calendar = CalendarModule()
     let weather = WeatherModule()
     let clipboard = ClipboardHistory()
@@ -411,7 +413,39 @@ final class IslandState: ObservableObject {
         }
         bluetooth.onEvent = { [weak self] in self?.show($0, when: \.bluetoothEnabled) }
         downloads.onEvent = { [weak self] in self?.show($0, when: \.downloadsEnabled) }
+        downloads.onLiveActivityState = { [weak self] state in
+            guard let self else { return }
+            self.activeDownloadLiveState = state
+            self.syncDownloadActivity()
+            if state?.completed == true {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { [weak self] in
+                    guard let self, self.activeDownloadLiveState?.completed == true else { return }
+                    self.activeDownloadLiveState = nil
+                    self.syncDownloadActivity()
+                }
+            }
+        }
         custom.onEvent = { [weak self] in self?.activities.show($0) }
+
+        Task { @MainActor [weak self] in
+            KramaLiveActivityCommand.onTimerToggle = { [weak self] in
+                guard let self, self.timer.isActive else { return }
+                self.timer.toggle()
+            }
+            KramaLiveActivityCommand.onTimerStop = { [weak self] in
+                guard let self, self.timer.isActive else { return }
+                self.timer.reset()
+            }
+        }
+        let dnc = DistributedNotificationCenter.default()
+        dnc.addObserver(forName: KramaLiveActivityCommand.timerToggleNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.timer.isActive else { return }
+            self.timer.toggle()
+        }
+        dnc.addObserver(forName: KramaLiveActivityCommand.timerStopNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.timer.isActive else { return }
+            self.timer.reset()
+        }
 
         NotificationCenter.default.addObserver(forName: .notchStartTimer, object: nil, queue: .main) { [weak self] n in
             guard let self, let minutes = n.object as? Int else { return }
@@ -552,7 +586,7 @@ final class IslandState: ObservableObject {
         return "Quiet while \(status.focusName ?? "Focus") is on"
     }
 
-    private func refreshQuiet() {
+    func refreshQuiet() {
         quietExpiry?.cancel()
         if settings.quietMode, settings.quietUntil > 0 {
             let left = settings.quietUntil - Date().timeIntervalSince1970
@@ -577,12 +611,19 @@ final class IslandState: ObservableObject {
             refreshLayout()                   // "hide the ears" may have been flipped
         }
         syncTimerActivity()
+        syncDownloadActivity()
     }
 
     func syncTimerActivity(newTimer: Bool = false) {
         timerLiveActivity?.sync(timer.activityState,
                                 enabled: settings.timerEnabled && settings.timerLiveActivityEnabled && !isQuiet,
                                 newTimer: newTimer, foreground: NSApp.isActive)
+    }
+
+    func syncDownloadActivity() {
+        downloadLiveActivity?.sync(activeDownloadLiveState,
+                                   enabled: settings.downloadsEnabled && settings.downloadLiveActivityEnabled && !isQuiet,
+                                   foreground: NSApp.isActive)
     }
 
     /// The gate every live activity passes (ActivityCenter.allows).
@@ -1044,7 +1085,9 @@ final class IslandState: ObservableObject {
 
     func open(_ note: NotchNotification) {
         guard !isPrivateContentLocked else { return }
-        if let url = AppIconCache.url(for: note.bundleID) {
+        let targetURL = AppIconCache.url(for: note.bundleID)
+            ?? (note.isFromiPhone ? AppIconCache.iPhoneMirroringAppURL : nil)
+        if let url = targetURL {
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
             NSWorkspace.shared.openApplication(at: url, configuration: config)
