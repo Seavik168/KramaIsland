@@ -142,6 +142,7 @@ final class AppSettings: ObservableObject {
     @Pref("faceScanShoulderAlert", true) var faceScanShoulderAlert: Bool
     @Pref("faceScanTouchIDFallback", true) var faceScanTouchIDFallback: Bool
     @Pref("faceScanPrivacyLock", false) var faceScanPrivacyLock: Bool
+    @Pref("faceScanPrivacyRelockMinutes", 15) var faceScanPrivacyRelockMinutes: Int
     @Pref("faceScanAwayAutoLock", false) var faceScanAwayAutoLock: Bool
     @Pref("faceScanAwayDelay", 60.0) var faceScanAwayDelay: Double
     @Pref("faceScanAwayLockMode", "shield") var faceScanAwayLockMode: String

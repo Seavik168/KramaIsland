@@ -149,10 +149,19 @@ private struct HomePlayer: View {
                     .frame(maxWidth: .infinity)
                 } else {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(LinearGradient(colors: [Color.indigo.opacity(0.9), .purple.opacity(0.38), .pink.opacity(0.55)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-                        Image(systemName: "waveform").font(.system(size: size * 0.36, weight: .medium))
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [.white.opacity(0.12), .white.opacity(0.045)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(UI.cardEdge, lineWidth: 0.75)
+                        Image(systemName: "waveform")
+                            .font(.system(size: size * 0.36, weight: .medium))
+                            .foregroundStyle(UI.primaryText.opacity(0.84))
                     }
                     .frame(width: size, height: size)
                     VStack(spacing: 9) {
@@ -164,7 +173,8 @@ private struct HomePlayer: View {
                         } label: {
                             Label("Open Music", systemImage: "music.note").font(UI.title(11))
                                 .padding(.horizontal, 10).frame(height: 26)
-                                .background(.white.opacity(0.13), in: Capsule())
+                                .background(UI.glassControlGradient(hovering: false), in: Capsule())
+                                .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.65))
                         }.buttonStyle(MonoPressableButtonStyle())
                     }.frame(maxWidth: .infinity)
                 }
@@ -223,7 +233,24 @@ private struct HomeTimer: View {
                             .font(UI.title(12))
                             .frame(maxWidth: .infinity, minHeight: 29)
                             .foregroundStyle(UI.timer)
-                            .background(UI.timer.opacity(0.19), in: Capsule())
+                            .background(
+                                LinearGradient(
+                                    colors: [UI.timer.opacity(0.24), UI.timer.opacity(0.14)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule().strokeBorder(
+                                    LinearGradient(
+                                        colors: [UI.timer.opacity(0.42), UI.timer.opacity(0.12)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ),
+                                    lineWidth: 0.65
+                                )
+                            )
                     }
                     .buttonStyle(MonoPressableButtonStyle())
                     .accessibilityLabel("Start \(minutes) minute timer")
@@ -232,7 +259,20 @@ private struct HomeTimer: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(engine.chimeEnabled ? UI.timer : UI.secondaryText)
                             .frame(width: 29, height: 29)
-                            .background(engine.chimeEnabled ? UI.timer.opacity(0.19) : UI.controlFill, in: Circle())
+                            .background(
+                                engine.chimeEnabled
+                                    ? LinearGradient(colors: [UI.timer.opacity(0.24), UI.timer.opacity(0.13)], startPoint: .top, endPoint: .bottom)
+                                    : UI.glassControlGradient(hovering: false),
+                                in: Circle()
+                            )
+                            .overlay(
+                                Circle().strokeBorder(
+                                    engine.chimeEnabled
+                                        ? LinearGradient(colors: [UI.timer.opacity(0.42), UI.timer.opacity(0.12)], startPoint: .top, endPoint: .bottom)
+                                        : UI.controlEdge,
+                                    lineWidth: 0.65
+                                )
+                            )
                     }.buttonStyle(MonoPressableButtonStyle())
                     .help(engine.chimeEnabled ? "Mute timer chime" : "Turn on timer chime")
                     .accessibilityLabel("Timer chime")
@@ -251,7 +291,8 @@ private struct HomeTimer: View {
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .frame(width: 29, height: 29)
-                    .background(.white.opacity(0.14), in: Circle())
+                    .background(UI.glassControlGradient(hovering: false), in: Circle())
+                    .overlay(Circle().strokeBorder(UI.controlEdge, lineWidth: 0.65))
                     .help("Timer presets").accessibilityLabel("Timer presets")
                 }
             }
@@ -263,7 +304,20 @@ private struct HomeTimer: View {
         return Button { isBreak = breakMode } label: {
             Text(label).font(UI.title(11)).padding(.horizontal, 9).frame(height: 23)
                 .foregroundStyle(selected ? UI.timer : UI.secondaryText)
-                .background(selected ? UI.timer.opacity(0.2) : UI.controlFill, in: Capsule())
+                .background(
+                    selected
+                        ? LinearGradient(colors: [UI.timer.opacity(0.25), UI.timer.opacity(0.13)], startPoint: .top, endPoint: .bottom)
+                        : UI.glassControlGradient(hovering: false),
+                    in: Capsule()
+                )
+                .overlay(
+                    Capsule().strokeBorder(
+                        selected
+                            ? LinearGradient(colors: [UI.timer.opacity(0.42), UI.timer.opacity(0.12)], startPoint: .top, endPoint: .bottom)
+                            : UI.controlEdge,
+                        lineWidth: 0.6
+                    )
+                )
         }
         .buttonStyle(MonoPressableButtonStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])

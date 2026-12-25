@@ -364,11 +364,12 @@ struct CalendarWorkspace: View {
                 .lineLimit(1)
             Button(action: jumpToToday) { Text("Today").fixedSize() }
                 .font(.system(size: 11, weight: .semibold))
-                .buttonStyle(.plain)
+                .buttonStyle(MonoPressableButtonStyle())
                 .foregroundStyle(UI.primaryText)
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 9.5)
                 .frame(height: 28)
-                .background(Color.white.opacity(0.10), in: Capsule())
+                .background(UI.glassControlGradient(hovering: false), in: Capsule())
+                .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.65))
                 .help("Go to today")
             Spacer(minLength: 4)
             toolButton(showsWeek ? "calendar" : "calendar.day.timeline.left",
@@ -431,11 +432,20 @@ struct CalendarWorkspace: View {
             .frame(maxWidth: .infinity, minHeight: 28)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(blue.opacity(0.14))
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(LinearGradient(colors: [blue.opacity(0.24), blue.opacity(0.12)], startPoint: .top, endPoint: .bottom))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(
+                                    LinearGradient(colors: [blue.opacity(0.48), blue.opacity(0.14)], startPoint: .top, endPoint: .bottom),
+                                    lineWidth: 0.7
+                                )
+                        )
                         .matchedGeometryEffect(id: "day", in: daySelection)
                 } else if today {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06))
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(UI.glassTileGradient(active: false, hovering: false))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UI.tileEdge, lineWidth: 0.6))
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -522,10 +532,11 @@ struct CalendarWorkspace: View {
                     Image(systemName: "video.fill")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(UI.primaryText)
-                        .frame(width: 21, height: 21)
-                        .background(Color.white.opacity(0.09), in: Circle())
+                        .frame(width: 22, height: 22)
+                        .background(UI.glassControlGradient(hovering: false), in: Circle())
+                        .overlay(Circle().strokeBorder(UI.controlEdge, lineWidth: 0.6))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MonoPressableButtonStyle())
                 .help("Join meeting")
                 .accessibilityLabel("Join \(event.title)")
             }
@@ -570,8 +581,7 @@ struct CalendarWorkspace: View {
                 else { PrivacyPane.open(PrivacyPane.calendars) }
             }
         }
-        .padding(12)
-        .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .islandCard(padding: 12)
     }
 
     private func move(by amount: Int) {

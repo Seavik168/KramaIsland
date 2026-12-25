@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Compact, Apple-native Dynamic Island alert card shown whenever KramaIsland detects a
+/// Refined Apple Liquid Glass Dynamic Island alert card shown whenever KramaIsland detects a
 /// suspicious file/download, unauthorized persistence agent, active remote intrusion, or
 /// manual scan result.
 struct SecurityAlertIslandView: View {
@@ -12,40 +12,57 @@ struct SecurityAlertIslandView: View {
         alert.severity.tint
     }
 
+    private var severityDisplayTitle: String {
+        switch alert.severity {
+        case .info: return "Scanning"
+        case .safe: return "Safe"
+        case .warning: return "Warning"
+        case .critical: return "Critical"
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .top, spacing: 10) {
-                // Shield / spinner icon badge
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(accentColor.opacity(0.16))
-                        .frame(width: 32, height: 32)
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(accentColor.opacity(0.32), lineWidth: 0.75)
-                        .frame(width: 32, height: 32)
-                    if alert.severity == .info {
-                        ActivityRing(progress: nil, tint: accentColor, size: 16)
-                    } else {
-                        Image(systemName: alert.severity.symbol)
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(accentColor)
-                    }
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 11) {
+                emblemWell
 
-                VStack(alignment: .leading, spacing: 2.5) {
+                VStack(alignment: .leading, spacing: 3) {
+                    // Calm status eyebrow row: semantic dot + crisp glass pill + category + dismiss
                     HStack(spacing: 6) {
-                        Text(alert.severity == .info ? "SCANNING" : alert.severity.badgeTitle)
-                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                            .tracking(0.6)
-                            .foregroundStyle(accentColor)
-                            .padding(.horizontal, 5.5)
-                            .padding(.vertical, 2)
-                            .background(accentColor.opacity(0.16), in: Capsule())
+                        HStack(spacing: 4.5) {
+                            Circle()
+                                .fill(accentColor)
+                                .frame(width: 5, height: 5)
+                            Text(severityDisplayTitle)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(accentColor)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 7)
+                        .frame(height: 18)
+                        .background(
+                            LinearGradient(
+                                colors: [accentColor.opacity(0.22), accentColor.opacity(0.11)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            in: Capsule()
+                        )
+                        .overlay(
+                            Capsule().strokeBorder(
+                                LinearGradient(
+                                    colors: [accentColor.opacity(0.42), accentColor.opacity(0.12)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 0.6
+                            )
+                        )
 
-                        Text(alert.category.label.uppercased())
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .tracking(0.5)
+                        Text(alert.category.label)
+                            .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(UI.tertiaryText)
+                            .lineLimit(1)
 
                         Spacer(minLength: 4)
 
@@ -55,7 +72,7 @@ struct SecurityAlertIslandView: View {
                     }
 
                     Text(alert.title)
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(UI.primaryText)
                         .lineLimit(1)
 
@@ -71,16 +88,21 @@ struct SecurityAlertIslandView: View {
 
             // Detected threat / verification indicator chips
             if !alert.indicators.isEmpty {
-                HStack(spacing: 5) {
+                HStack(spacing: 5.5) {
                     ForEach(alert.indicators.prefix(3), id: \.self) { chip in
-                        Text(chip)
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(alert.severity >= .warning ? UI.primaryText.opacity(0.86) : UI.secondaryText)
-                            .lineLimit(1)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(UI.tileFill, in: Capsule())
-                            .overlay(Capsule().strokeBorder(UI.tileStroke, lineWidth: 0.6))
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(alert.severity >= .warning ? accentColor.opacity(0.85) : UI.tertiaryText)
+                                .frame(width: 4, height: 4)
+                            Text(chip)
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(alert.severity >= .warning ? UI.primaryText.opacity(0.90) : UI.secondaryText)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 7.5)
+                        .frame(height: 20)
+                        .background(UI.glassTileGradient(active: false, hovering: false), in: Capsule())
+                        .overlay(Capsule().strokeBorder(UI.tileEdge, lineWidth: 0.6))
                     }
                     Spacer(minLength: 0)
                 }
@@ -88,114 +110,116 @@ struct SecurityAlertIslandView: View {
 
             // Action strip (hidden while initial "Scanning…" progress state is running)
             if alert.severity != .info {
+                HairlineDivider()
+
                 HStack(spacing: 6) {
                     if alert.canTerminateProcess, let pid = alert.processPID {
-                        Button {
+                        PillButton(
+                            title: "Stop Process",
+                            symbol: "stop.circle.fill",
+                            prominent: true,
+                            tint: UI.semanticCritical,
+                            small: true,
+                            help: "Terminate suspicious process (PID \(pid)) immediately"
+                        ) {
                             engine.terminateProcess(alert)
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "stop.circle.fill")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                Text("Stop Process")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(UI.semanticCritical.opacity(0.92), in: Capsule())
                         }
-                        .buttonStyle(MonoPressableButtonStyle())
-                        .help("Terminate suspicious process (PID \(pid)) immediately")
                     }
 
                     if alert.canMoveToTrash {
-                        Button {
+                        PillButton(
+                            title: "Move to Trash",
+                            symbol: "trash.fill",
+                            prominent: true,
+                            tint: UI.semanticCritical,
+                            small: true,
+                            help: "Move this suspicious file to Trash immediately"
+                        ) {
                             engine.moveToTrash(alert)
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "trash.fill")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                Text("Move to Trash")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(UI.semanticCritical.opacity(0.84), in: Capsule())
                         }
-                        .buttonStyle(MonoPressableButtonStyle())
-                        .help("Move this suspicious file to Trash immediately")
                     }
 
                     if alert.canRevealInFinder {
-                        Button {
+                        PillButton(
+                            title: "Reveal",
+                            symbol: "folder",
+                            small: true,
+                            help: "Reveal item in Finder"
+                        ) {
                             engine.revealInFinder(alert)
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "folder")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                Text("Reveal")
-                                    .font(.system(size: 10.5, weight: .medium))
-                            }
-                            .foregroundStyle(UI.primaryText)
-                            .padding(.horizontal, 8.5)
-                            .padding(.vertical, 5)
-                            .background(UI.controlFill, in: Capsule())
-                            .overlay(Capsule().strokeBorder(UI.tileStroke, lineWidth: 0.6))
                         }
-                        .buttonStyle(MonoPressableButtonStyle())
-                        .help("Reveal item in Finder")
                     }
 
                     if let settingsURL = alert.suggestedSettingsURL, let url = URL(string: settingsURL) {
-                        Button {
+                        PillButton(
+                            title: "macOS Settings",
+                            symbol: "gearshape",
+                            small: true,
+                            help: "Open macOS System Settings for this item"
+                        ) {
                             NSWorkspace.shared.open(url)
                             engine.dismissIslandAlert()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "gearshape")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                Text("macOS Settings")
-                                    .font(.system(size: 10.5, weight: .medium))
-                            }
-                            .foregroundStyle(UI.primaryText)
-                            .padding(.horizontal, 8.5)
-                            .padding(.vertical, 5)
-                            .background(UI.controlFill, in: Capsule())
-                            .overlay(Capsule().strokeBorder(UI.tileStroke, lineWidth: 0.6))
                         }
-                        .buttonStyle(MonoPressableButtonStyle())
-                        .help("Open macOS System Settings for this item")
                     }
 
                     Spacer(minLength: 4)
 
-                    Button {
+                    PillButton(
+                        title: "Security Guard",
+                        symbol: "shield.lefthalf.filled",
+                        small: true,
+                        help: "Open KramaIsland Security Guard report & posture audit"
+                    ) {
                         engine.dismissIslandAlert()
                         SettingsWindowController.shared.show(tab: "security")
-                    } label: {
-                        HStack(spacing: 3.5) {
-                            Image(systemName: "shield.lefthalf.filled")
-                                .font(.system(size: 9.5, weight: .semibold))
-                            Text("Security Guard")
-                                .font(.system(size: 10.5, weight: .medium))
-                        }
-                        .foregroundStyle(UI.secondaryText)
-                        .padding(.horizontal, 8.5)
-                        .padding(.vertical, 5)
-                        .background(UI.tileFill, in: Capsule())
-                        .overlay(Capsule().strokeBorder(UI.tileStroke, lineWidth: 0.6))
                     }
-                    .buttonStyle(MonoPressableButtonStyle())
-                    .help("Open KramaIsland Security Guard report & posture audit")
                 }
             }
         }
         .padding(.horizontal, 14)
         .padding(.top, 8)
         .padding(.bottom, 12)
+        .background(
+            RadialGradient(
+                colors: [accentColor.opacity(0.11), accentColor.opacity(0.02), .clear],
+                center: .topLeading,
+                startRadius: 0,
+                endRadius: 220
+            )
+            .allowsHitTesting(false)
+        )
         .onHover { hovering in
             engine.isAlertHovered = hovering
         }
+    }
+
+    private var emblemWell: some View {
+        let shape = RoundedRectangle(cornerRadius: 10.5, style: .continuous)
+        return ZStack {
+            shape.fill(
+                LinearGradient(
+                    colors: [accentColor.opacity(0.24), accentColor.opacity(0.09)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [accentColor.opacity(0.48), accentColor.opacity(0.14)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 0.75
+            )
+            if alert.severity == .info {
+                ActivityRing(progress: nil, tint: accentColor, size: 17)
+            } else {
+                Image(systemName: alert.severity.symbol)
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(accentColor)
+            }
+        }
+        .frame(width: 36, height: 36)
+        .shadow(color: accentColor.opacity(0.18), radius: 8, y: 2)
     }
 }

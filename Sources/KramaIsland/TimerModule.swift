@@ -171,12 +171,12 @@ private struct TimerPresetButton: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: UI.presetHeight)
                 .background(
-                    hovering ? UI.controlHoverFill : UI.tileFill,
+                    UI.glassTileGradient(active: false, hovering: hovering),
                     in: RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
-                        .strokeBorder(hovering ? Color.white.opacity(0.16) : UI.tileStroke, lineWidth: 0.65)
+                        .strokeBorder(hovering ? UI.tileHoverEdge : UI.tileEdge, lineWidth: 0.65)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous))
         }

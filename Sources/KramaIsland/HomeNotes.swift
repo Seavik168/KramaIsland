@@ -24,9 +24,11 @@ struct HomeNotes: View {
             Button(action: open) {
                 Label("Unlock notes", systemImage: "lock.fill")
                     .font(UI.title(12)).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(UI.cardFill, in: RoundedRectangle(cornerRadius: 13))
+                    .background(UI.cardGlassGradient, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(UI.cardEdge, lineWidth: 0.75))
             }.buttonStyle(.plain)
         } else {
+            let noteShape = RoundedRectangle(cornerRadius: 13, style: .continuous)
             HStack(spacing: 5) {
                 VStack(spacing: 4) {
                     entry
@@ -34,14 +36,18 @@ struct HomeNotes: View {
                 }
                 .padding(6)
                 .background {
-                    RoundedRectangle(cornerRadius: 13)
-                        .fill(LinearGradient(colors: [Color(red: 0.29, green: 0.19, blue: 0.43).opacity(0.36),
-                                                      Color(red: 0.61, green: 0.35, blue: 0.79).opacity(0.26)],
-                                             startPoint: .top, endPoint: .bottom))
+                    ZStack {
+                        noteShape.fill(UI.insetSurfaceFill)
+                        noteShape.fill(
+                            LinearGradient(
+                                colors: [.white.opacity(0.085), .white.opacity(0.03)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    }
                 }
-                .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.18), .purple.opacity(0.66)],
-                                   startPoint: .top, endPoint: .bottom), lineWidth: 0.85))
+                .overlay(noteShape.strokeBorder(UI.cardEdge, lineWidth: 0.75))
                 VStack(spacing: 4) {
                     ForEach(Array(tabs.enumerated()), id: \.element.id) { index, note in
                         let selected = note.id == notes.selectedID
@@ -121,14 +127,26 @@ struct HomeNotes: View {
 
     private func action(_ symbol: String, _ label: String, selected: Bool = false,
                         tint: Color = UI.primaryText, handler: @escaping () -> Void) -> some View {
-        Button(action: handler) {
+        let shape = RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+        return Button(action: handler) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(tint.opacity(selected ? 1 : 0.83))
+                .foregroundStyle(tint.opacity(selected ? 1 : 0.85))
                 .frame(width: 20, height: 20)
-                .background(selected ? Color.blue.opacity(0.29) : .white.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(selected ? 0.43 : 0.07)))
+                .background(
+                    selected
+                        ? LinearGradient(colors: [UI.info.opacity(0.34), UI.info.opacity(0.16)], startPoint: .top, endPoint: .bottom)
+                        : UI.glassControlGradient(hovering: false),
+                    in: shape
+                )
+                .overlay(
+                    shape.strokeBorder(
+                        selected
+                            ? LinearGradient(colors: [UI.info.opacity(0.62), UI.info.opacity(0.20)], startPoint: .top, endPoint: .bottom)
+                            : UI.controlEdge,
+                        lineWidth: 0.65
+                    )
+                )
         }.buttonStyle(MonoPressableButtonStyle()).help(label).accessibilityLabel(label)
     }
 }

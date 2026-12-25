@@ -1,16 +1,17 @@
 import AppKit
 import SwiftUI
 
-/// Centralized Apple Native Monochrome Design System for KramaIsland.
+/// Centralized Apple Native Liquid Glass Design System for KramaIsland.
 ///
-/// Defines all surface fills, monochrome typography scale, spacing/dimension tokens,
-/// corner radii, subtle interactive states, and reusable controls so the Dynamic Island,
-/// horizontal Control Center, Shelf, Inbox, and Launcher share one restrained macOS language.
+/// Defines smoked optical-glass surfaces, top-lit specular hairline rims, restrained monochrome
+/// typography, spacing/dimension tokens, tactile interactive states, and reusable controls so the
+/// Dynamic Island shell, floating dock, Control Center, Home strip, Shelf, Inbox, Security Guard,
+/// Face Scan, and Launcher share one cohesive macOS Liquid Glass language.
 enum UI {
     // MARK: - Corner Radii
     static let cardRadius: CGFloat = 14
     static let tileRadius: CGFloat = 10
-    static let pillRadius: CGFloat = 7
+    static let pillRadius: CGFloat = 7.5
 
     // MARK: - Spacing & Density
     static let cardPadding: CGFloat = 11
@@ -29,36 +30,112 @@ enum UI {
     static let iconRegular: CGFloat = 10.5
     static let iconMedium: CGFloat = 12
 
-    // MARK: - Monochrome Surfaces (Graphite / Charcoal / Deep Gray / Native Dark Material)
-    static var cardFill: Color { .white.opacity(AppSettings.shared.translucentShade ? 0.065 : 0.05) }
-    static let cardHoverFill = Color.white.opacity(0.095)
-    static let cardStroke = Color.white.opacity(0.085)
-    /// Crisp top-lit monochrome hairline rim matching native dark macOS glass.
+    // MARK: - Smoked Obsidian Liquid Glass Palette
+    /// Neutral optical obsidian stops (cool graphite crystal, free of muddy color cast).
+    static let glassObsidianTop = Color(red: 0.042, green: 0.046, blue: 0.060)
+    static let glassObsidianMid = Color(red: 0.064, green: 0.070, blue: 0.090)
+    static let glassObsidianBottom = Color(red: 0.088, green: 0.096, blue: 0.122)
+
+    static var cardFill: Color { .white.opacity(AppSettings.shared.translucentShade ? 0.072 : 0.055) }
+    static let cardHoverFill = Color.white.opacity(0.105)
+    static let cardStroke = Color.white.opacity(0.11)
+
+    /// Subtle top-lit frosted glass card fill.
+    static var cardGlassGradient: LinearGradient {
+        let translucent = AppSettings.shared.translucentShade
+        return LinearGradient(
+            stops: [
+                .init(color: .white.opacity(translucent ? 0.105 : 0.072), location: 0.0),
+                .init(color: .white.opacity(translucent ? 0.058 : 0.048), location: 0.42),
+                .init(color: .white.opacity(translucent ? 0.038 : 0.036), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    /// Crisp top-lit Liquid Glass specular hairline rim for cards.
     static let cardEdge = LinearGradient(
-        colors: [.white.opacity(0.10), .white.opacity(0.035)],
+        stops: [
+            .init(color: .white.opacity(0.24), location: 0.0),
+            .init(color: .white.opacity(0.095), location: 0.42),
+            .init(color: .white.opacity(0.048), location: 1.0),
+        ],
         startPoint: .top,
         endPoint: .bottom
     )
-    static let tileFill = Color.white.opacity(0.045)
-    static let tileHoverFill = Color.white.opacity(0.09)
-    static let tileActiveFill = Color.white.opacity(0.13)
-    static let tileActiveHoverFill = Color.white.opacity(0.17)
-    static let tileStroke = Color.white.opacity(0.065)
-    static let tileActiveStroke = Color.white.opacity(0.20)
 
-    static let controlFill = Color.white.opacity(0.09)
-    static let controlHoverFill = Color.white.opacity(0.15)
-    static let controlPressedFill = Color.white.opacity(0.065)
-    static let activeSurface = Color.white.opacity(0.92)
-    static let activeSurfaceHover = Color.white.opacity(0.98)
+    /// High-clarity specular glass rim for outer shells, floating docks, and modal capsules.
+    static let glassRim = LinearGradient(
+        stops: [
+            .init(color: .white.opacity(0.32), location: 0.0),
+            .init(color: .white.opacity(0.13), location: 0.45),
+            .init(color: .white.opacity(0.075), location: 1.0),
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+
+    static let tileFill = Color.white.opacity(0.055)
+    static let tileHoverFill = Color.white.opacity(0.105)
+    static let tileActiveFill = Color.white.opacity(0.145)
+    static let tileActiveHoverFill = Color.white.opacity(0.195)
+    static let tileStroke = Color.white.opacity(0.095)
+    static let tileActiveStroke = Color.white.opacity(0.24)
+
+    static let tileEdge = LinearGradient(
+        colors: [.white.opacity(0.17), .white.opacity(0.055)],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+    static let tileHoverEdge = LinearGradient(
+        colors: [.white.opacity(0.26), .white.opacity(0.09)],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+    static let tileActiveEdge = LinearGradient(
+        colors: [.white.opacity(0.34), .white.opacity(0.12)],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+
+    /// Recessed smoked glass fill for text editors, search fields, and instrument gauges.
+    static let insetSurfaceFill = Color.black.opacity(0.28)
+    static let insetSurfaceEdge = LinearGradient(
+        colors: [.white.opacity(0.13), .white.opacity(0.05)],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+
+    static let controlFill = Color.white.opacity(0.10)
+    static let controlHoverFill = Color.white.opacity(0.17)
+    static let controlPressedFill = Color.white.opacity(0.07)
+    static let controlEdge = LinearGradient(
+        colors: [.white.opacity(0.22), .white.opacity(0.065)],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+    static let controlHoverEdge = LinearGradient(
+        colors: [.white.opacity(0.34), .white.opacity(0.12)],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+
+    static let activeSurface = Color.white.opacity(0.93)
+    static let activeSurfaceHover = Color.white.opacity(0.99)
+    static let activeSurfaceGradient = LinearGradient(
+        colors: [.white.opacity(0.98), .white.opacity(0.88)],
+        startPoint: .top,
+        endPoint: .bottom
+    )
     static let onActiveSurface = Color(white: 0.08)
 
-    static let track = Color.white.opacity(0.14)
-    static let trackFill = Color.white.opacity(0.90)
-    static let divider = Color.white.opacity(0.075)
+    static let track = Color.white.opacity(0.15)
+    static let trackFill = Color.white.opacity(0.92)
+    static let divider = Color.white.opacity(0.085)
 
     // MARK: - Monochrome Text Hierarchy
-    static let primaryText = Color.white.opacity(0.95)
+    static let primaryText = Color.white.opacity(0.96)
     static let secondaryText = Color.white.opacity(0.68)
     static let tertiaryText = Color.white.opacity(0.50)
     static let muted = Color.white.opacity(0.50)
@@ -96,40 +173,157 @@ enum UI {
     static var smoothTransition: Animation {
         Motion.reduce ? .easeInOut(duration: 0.10) : .easeOut(duration: 0.16)
     }
+
+    /// Glass vertical sheen gradient for tiles and subtle surfaces.
+    static func glassTileGradient(active: Bool, hovering: Bool) -> LinearGradient {
+        if active {
+            let top = hovering ? 0.24 : 0.18
+            let bottom = hovering ? 0.14 : 0.10
+            return LinearGradient(
+                colors: [.white.opacity(top), .white.opacity(bottom)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        let top = hovering ? 0.14 : 0.08
+        let bottom = hovering ? 0.075 : 0.036
+        return LinearGradient(
+            colors: [.white.opacity(top), .white.opacity(bottom)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    /// Glass vertical sheen gradient for circular and capsule controls.
+    static func glassControlGradient(hovering: Bool, tint: Color? = nil) -> LinearGradient {
+        if let tint {
+            return LinearGradient(
+                colors: [tint.opacity(hovering ? 0.30 : 0.20), tint.opacity(hovering ? 0.16 : 0.10)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return LinearGradient(
+            colors: [.white.opacity(hovering ? 0.22 : 0.135), .white.opacity(hovering ? 0.11 : 0.068)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+}
+
+// MARK: - Behind-Window Frosted Glass Backdrop
+
+/// Real macOS frosted dark glass backdrop shared by the Dynamic Island surface, floating dock,
+/// and Privacy Shield verification card. Respects darkAqua vibrancy cleanly across macOS 13–27.
+struct IslandGlassBackdrop: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .hudWindow
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.appearance = NSAppearance(named: .darkAqua)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        if nsView.material != material { nsView.material = material }
+        nsView.state = .active
+        nsView.appearance = NSAppearance(named: .darkAqua)
+    }
+}
+
+/// Applies a smoked Liquid Glass behind-window frosted backdrop with top-lit optical sheen and
+/// specular rim to floating capsules (such as the detached navigation dock and Privacy Shield status
+/// pill). Uses `NSVisualEffectView` so borderless non-activating panels and offscreen snapshots
+/// render with identical fidelity across macOS 13–27 while honoring Reduce Transparency.
+struct NativeGlassCapsuleBackground: ViewModifier {
+    var tint: Color = UI.glassObsidianMid.opacity(0.68)
+    var interactive: Bool = true
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @ObservedObject private var settings = AppSettings.shared
+
+    func body(content: Content) -> some View {
+        let translucent = settings.translucentShade && !reduceTransparency
+        content
+            .background {
+                ZStack {
+                    if translucent {
+                        IslandGlassBackdrop(material: .hudWindow)
+                    }
+                    Capsule().fill(
+                        LinearGradient(
+                            stops: [
+                                .init(color: UI.glassObsidianBottom.opacity(translucent ? 0.78 : 0.96), location: 0.0),
+                                .init(color: UI.glassObsidianMid.opacity(translucent ? 0.72 : 0.97), location: 0.48),
+                                .init(color: UI.glassObsidianTop.opacity(translucent ? 0.84 : 0.99), location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    if translucent {
+                        Capsule().fill(
+                            LinearGradient(
+                                colors: [tint.opacity(0.28), .clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        RadialGradient(
+                            colors: [.white.opacity(0.12), .white.opacity(0.02), .clear],
+                            center: .top,
+                            startRadius: 0,
+                            endRadius: 120
+                        )
+                    }
+                }
+                .clipShape(Capsule())
+            }
+            .overlay(Capsule().strokeBorder(UI.glassRim, lineWidth: 0.85))
+            .clipShape(Capsule())
+    }
 }
 
 // MARK: - Interactive Button Style (Subtle Press Without Bouncing)
 
-/// Native macOS subtle tactile press style: crisp opacity feedback on press with zero scaling gimmicks.
+/// Native macOS subtle tactile press style: crisp opacity feedback on press with micro scale.
 struct MonoPressableButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(configuration.isPressed ? 0.88 : 1.0)
+            .opacity(configuration.isPressed ? 0.86 : 1.0)
             .scaleEffect(configuration.isPressed && !Motion.reduce ? 0.985 : 1)
-            .animation(Motion.reduce ? .easeOut(duration: 0.10) : .easeOut(duration: 0.14), value: configuration.isPressed)
+            .animation(Motion.reduce ? .easeOut(duration: 0.10) : .easeOut(duration: 0.13), value: configuration.isPressed)
     }
 }
 
 // MARK: - Surfaces
 
-/// Unified dark monochrome surface container with top-lit hairline stroke and continuous corners.
-/// Optional `tint` is preserved for hover-readout compatibility; Shade surfaces omit `tint` to stay
-/// strictly monochrome.
+/// Unified smoked Liquid Glass card container with top-lit specular sheen, frosted hairline rim,
+/// continuous corners, and subtle ambient depth. Optional `tint` adds a delicate semantic wash.
 struct IslandCard: ViewModifier {
     var padding: CGFloat = UI.cardPadding
     var tint: Color? = nil
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @ObservedObject private var settings = AppSettings.shared
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: UI.cardRadius, style: .continuous)
+        let translucent = settings.translucentShade && !reduceTransparency
         content
             .padding(padding)
             .background {
                 ZStack {
-                    shape.fill(UI.cardFill)
+                    if translucent {
+                        shape.fill(UI.cardGlassGradient)
+                    } else {
+                        shape.fill(Color.white.opacity(0.06))
+                    }
                     if let tint {
                         shape.fill(
                             LinearGradient(
-                                colors: [tint.opacity(0.18), tint.opacity(0.04)],
+                                colors: [tint.opacity(0.20), tint.opacity(0.04)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
@@ -137,9 +331,21 @@ struct IslandCard: ViewModifier {
                         .transition(.opacity)
                     }
                 }
-                .animation(.easeInOut(duration: Motion.reduce ? 0.12 : 0.30), value: tint)
+                .animation(.easeInOut(duration: Motion.reduce ? 0.12 : 0.26), value: tint)
             }
-            .overlay(shape.strokeBorder(UI.cardEdge, lineWidth: 0.85))
+            .overlay(
+                shape.strokeBorder(
+                    tint.map { t in
+                        LinearGradient(
+                            colors: [t.opacity(0.36), Color.white.opacity(0.07)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    } ?? UI.cardEdge,
+                    lineWidth: 0.75
+                )
+            )
+            .shadow(color: .black.opacity(translucent ? 0.18 : 0.10), radius: 6, y: 2)
     }
 }
 
@@ -147,19 +353,29 @@ extension View {
     func islandCard(padding: CGFloat = UI.cardPadding, tint: Color? = nil) -> some View {
         modifier(IslandCard(padding: padding, tint: tint))
     }
+
+    func liquidGlassCapsule(tint: Color = UI.glassObsidianMid.opacity(0.66), interactive: Bool = true) -> some View {
+        modifier(NativeGlassCapsuleBackground(tint: tint, interactive: interactive))
+    }
 }
 
 struct HairlineDivider: View {
     var body: some View {
         Rectangle()
-            .fill(UI.divider)
-            .frame(height: 1)
+            .fill(
+                LinearGradient(
+                    colors: [.white.opacity(0.03), .white.opacity(0.11), .white.opacity(0.03)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+            .frame(height: 0.75)
     }
 }
 
 // MARK: - Icons & Buttons
 
-/// Compact glyph badge on a rounded square surface.
+/// Compact glyph badge on a top-lit frosted glass squircle well.
 struct IconBadge: View {
     let symbol: String
     var tint: Color = .white
@@ -167,18 +383,44 @@ struct IconBadge: View {
     var filled = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
         Image(systemName: symbol)
             .font(.system(size: size * 0.44, weight: .semibold))
             .foregroundStyle(filled ? Theme.on(tint) : tint)
             .frame(width: size, height: size)
-            .background(
-                filled ? tint : tint.opacity(0.12),
-                in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .background {
+                if filled {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [tint, tint.opacity(0.84)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                } else {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [tint.opacity(0.22), tint.opacity(0.10)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                }
+            }
+            .overlay(
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [(filled ? Color.white : tint).opacity(0.32), (filled ? Color.white : tint).opacity(0.08)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.65
+                )
             )
     }
 }
 
-/// Circular monochrome icon button with crisp hover & pressed states and accessibility label.
+/// Circular Liquid Glass icon button with top-lit specular ring, hover lift, and accessibility label.
 struct IconButton: View {
     let symbol: String
     var size: CGFloat = UI.headerButtonSize
@@ -194,12 +436,15 @@ struct IconButton: View {
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(foreground)
                 .frame(width: size, height: size)
-                .background(fill, in: Circle())
+                .background {
+                    if active {
+                        Circle().fill(hovering ? AnyShapeStyle(UI.activeSurfaceHover) : AnyShapeStyle(UI.activeSurfaceGradient))
+                    } else {
+                        Circle().fill(UI.glassControlGradient(hovering: hovering, tint: tint))
+                    }
+                }
                 .overlay(
-                    Circle().strokeBorder(
-                        active ? Color.clear : Color.white.opacity(hovering ? 0.14 : 0.06),
-                        lineWidth: 0.6
-                    )
+                    Circle().strokeBorder(borderStyle, lineWidth: 0.65)
                 )
                 .contentShape(Circle())
         }
@@ -213,22 +458,33 @@ struct IconButton: View {
     private var foreground: Color {
         if active { return UI.onActiveSurface }
         if let tint { return tint }
-        return hovering ? UI.primaryText : Color.white.opacity(0.84)
+        return hovering ? UI.primaryText : Color.white.opacity(0.86)
     }
 
-    private var fill: Color {
-        if active { return hovering ? UI.activeSurfaceHover : UI.activeSurface }
-        if let tint { return tint.opacity(hovering ? 0.24 : 0.15) }
-        return hovering ? UI.controlHoverFill : UI.controlFill
+    private var borderStyle: LinearGradient {
+        if active {
+            return LinearGradient(colors: [.white.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+        }
+        if let tint {
+            return LinearGradient(
+                colors: [tint.opacity(hovering ? 0.48 : 0.30), tint.opacity(0.08)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return hovering ? UI.controlHoverEdge : UI.controlEdge
     }
 }
 
-/// Compact capsule text button in Apple Native monochrome: `prominent` uses crisp white fill with
-/// charcoal text; default uses elevated graphite with subtle hover lift.
+/// Compact Liquid Glass capsule button:
+/// - `prominent` (without tint): satin white glass pill with dark obsidian ink.
+/// - `prominent` (with semantic `tint`): luminous tinted glass pill with white ink & top specular rim.
+/// - default: frosted obsidian glass pill with top-lit specular hairline rim and crisp hover lift.
 struct PillButton: View {
     let title: String
     var symbol: String? = nil
     var prominent = false
+    var tint: Color? = nil
     var small = false
     var help = ""
     let action: () -> Void
@@ -246,16 +502,12 @@ struct PillButton: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .foregroundStyle(prominent ? UI.onActiveSurface : (hovering ? UI.primaryText : Color.white.opacity(0.86)))
+            .foregroundStyle(foreground)
             .padding(.horizontal, small ? 8.5 : 11)
             .frame(height: small ? 22 : 26)
-            .background(fill, in: Capsule())
-            .overlay(
-                Capsule().strokeBorder(
-                    prominent ? Color.clear : Color.white.opacity(hovering ? 0.16 : 0.07),
-                    lineWidth: 0.65
-                )
-            )
+            .background { backgroundStyle }
+            .overlay(Capsule().strokeBorder(borderStyle, lineWidth: 0.65))
+            .shadow(color: prominent ? .black.opacity(0.22) : .clear, radius: 4, y: 1.5)
             .contentShape(Capsule())
         }
         .buttonStyle(MonoPressableButtonStyle())
@@ -265,27 +517,69 @@ struct PillButton: View {
         .accessibilityLabel(help.isEmpty ? title : help)
     }
 
-    private var fill: Color {
-        if prominent { return hovering ? UI.activeSurfaceHover : UI.activeSurface }
-        return hovering ? UI.controlHoverFill : UI.controlFill
+    private var foreground: Color {
+        if prominent {
+            if tint != nil { return .white }
+            return UI.onActiveSurface
+        }
+        if let tint { return tint }
+        return hovering ? UI.primaryText : Color.white.opacity(0.88)
+    }
+
+    @ViewBuilder
+    private var backgroundStyle: some View {
+        if prominent {
+            if let tint {
+                Capsule().fill(
+                    LinearGradient(
+                        colors: [tint.opacity(hovering ? 1.0 : 0.94), tint.opacity(hovering ? 0.86 : 0.78)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            } else {
+                Capsule().fill(hovering ? AnyShapeStyle(UI.activeSurfaceHover) : AnyShapeStyle(UI.activeSurfaceGradient))
+            }
+        } else {
+            Capsule().fill(UI.glassControlGradient(hovering: hovering, tint: tint))
+        }
+    }
+
+    private var borderStyle: LinearGradient {
+        if prominent {
+            if tint != nil {
+                return LinearGradient(colors: [.white.opacity(0.36), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom)
+            }
+            return LinearGradient(colors: [.white.opacity(0.50), .clear], startPoint: .top, endPoint: .bottom)
+        }
+        if let tint {
+            return LinearGradient(
+                colors: [tint.opacity(hovering ? 0.50 : 0.34), tint.opacity(0.10)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return hovering ? UI.controlHoverEdge : UI.controlEdge
     }
 }
 
-/// Keyboard shortcut badge (`⌥ Space`, `↩`).
+/// Frosted glass keyboard shortcut badge (`⌥ Space`, `↩`).
 struct KeyCap: View {
     let text: String
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 5.5, style: .continuous)
         Text(text)
             .font(.system(size: 10, weight: .medium, design: .rounded))
             .foregroundStyle(UI.secondaryText)
             .padding(.horizontal, 6)
             .padding(.vertical, 2.5)
-            .background(UI.controlFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .background(UI.glassControlGradient(hovering: false), in: shape)
+            .overlay(shape.strokeBorder(UI.controlEdge, lineWidth: 0.6))
     }
 }
 
-/// Compact status chip used in hover / live status readouts.
+/// Compact frosted status chip used in hover / live status readouts.
 struct StatusPill: View {
     let symbol: String
     let text: String
@@ -302,12 +596,21 @@ struct StatusPill: View {
         .foregroundStyle(tint)
         .padding(.horizontal, iconOnly ? 7 : 8)
         .frame(height: 22)
-        .background(tint.opacity(0.16), in: Capsule())
+        .background(
+            LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.12)], startPoint: .top, endPoint: .bottom),
+            in: Capsule()
+        )
+        .overlay(
+            Capsule().strokeBorder(
+                LinearGradient(colors: [tint.opacity(0.36), tint.opacity(0.10)], startPoint: .top, endPoint: .bottom),
+                lineWidth: 0.6
+            )
+        )
         .help(text)
     }
 }
 
-/// Compact monochrome status indicator pill with optional dot (defaults to monochrome; semantic tint
+/// Compact frosted glass status indicator pill with optional dot (defaults to monochrome; semantic tint
 /// only when expressing warning/error/active connection status).
 struct CompactStatusPill: View {
     var symbol: String? = nil
@@ -334,9 +637,9 @@ struct CompactStatusPill: View {
         .foregroundStyle(emphasized ? UI.primaryText : UI.secondaryText)
         .padding(.horizontal, 6.5)
         .frame(height: 18)
-        .background(emphasized ? UI.tileActiveFill : UI.controlFill, in: Capsule())
+        .background(UI.glassTileGradient(active: emphasized, hovering: false), in: Capsule())
         .overlay(
-            Capsule().strokeBorder(Color.white.opacity(emphasized ? 0.16 : 0.06), lineWidth: 0.6)
+            Capsule().strokeBorder(emphasized ? UI.tileActiveEdge : UI.controlEdge, lineWidth: 0.6)
         )
     }
 }
@@ -358,24 +661,24 @@ struct Eyebrow<Trailing: View>: View {
     }
 
     var body: some View {
-            HStack(spacing: 5) {
-                switch mark {
-                case .symbol(let s):
-                    Image(systemName: s)
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(UI.secondaryText)
-                        .frame(width: 12, height: 12)
-                case .image(let i):
-                    Image(nsImage: i)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 13, height: 13)
-                }
-                Text(title.uppercased())
-                    .font(UI.sectionTitle)
-                    .tracking(0.6)
+        HStack(spacing: 5) {
+            switch mark {
+            case .symbol(let s):
+                Image(systemName: s)
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(UI.secondaryText)
-                    .lineLimit(1)
+                    .frame(width: 12, height: 12)
+            case .image(let i):
+                Image(nsImage: i)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 13, height: 13)
+            }
+            Text(title.uppercased())
+                .font(UI.sectionTitle)
+                .tracking(0.6)
+                .foregroundStyle(UI.secondaryText)
+                .lineLimit(1)
             if let count, count > 1 {
                 Text("\(count)")
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
@@ -383,7 +686,8 @@ struct Eyebrow<Trailing: View>: View {
                     .foregroundStyle(UI.secondaryText)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
-                    .background(UI.controlFill, in: Capsule())
+                    .background(UI.glassControlGradient(hovering: false), in: Capsule())
+                    .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.5))
             }
             Spacer(minLength: 4)
             HStack(spacing: 5) { trailing() }
@@ -399,8 +703,8 @@ extension Eyebrow where Trailing == EmptyView {
 
 // MARK: - Reusable Expandable Disclosure Trigger
 
-/// Clean native disclosure trigger row for revealing secondary controls or detailed views inside a
-/// shared monochrome surface.
+/// Clean native glass disclosure trigger row for revealing secondary controls or detailed views inside a
+/// shared frosted surface.
 struct ExpandableDisclosureRow: View {
     let symbol: String
     let title: String
@@ -411,6 +715,7 @@ struct ExpandableDisclosureRow: View {
     @State private var hovering = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
         Button {
             Feedback.tap()
             action()
@@ -422,7 +727,7 @@ struct ExpandableDisclosureRow: View {
                     .frame(width: 12)
                 Text(title)
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(isExpanded ? UI.primaryText : Color.white.opacity(0.78))
+                    .foregroundStyle(isExpanded ? UI.primaryText : Color.white.opacity(0.80))
                     .lineLimit(1)
                 if let summary, !summary.isEmpty, !isExpanded {
                     Text("· \(summary)")
@@ -436,13 +741,20 @@ struct ExpandableDisclosureRow: View {
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(isExpanded ? UI.primaryText : UI.secondaryText)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3.5)
-            .background(
-                hovering || isExpanded ? UI.tileFill : Color.clear,
-                in: RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
+            .padding(.horizontal, 6.5)
+            .padding(.vertical, 4)
+            .background {
+                if hovering || isExpanded {
+                    shape.fill(UI.glassTileGradient(active: false, hovering: hovering))
+                }
+            }
+            .overlay(
+                shape.strokeBorder(
+                    hovering || isExpanded ? UI.tileEdge : LinearGradient(colors: [.clear], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.6
+                )
             )
-            .contentShape(RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous))
+            .contentShape(shape)
         }
         .buttonStyle(MonoPressableButtonStyle())
         .onHover { hovering = $0 }
@@ -455,7 +767,7 @@ struct ExpandableDisclosureRow: View {
 
 // MARK: - Controls
 
-/// Horizontal monochrome progress track shared by scrubbers, battery bar, and HUD bars.
+/// Horizontal frosted glass progress track shared by scrubbers, battery bar, and HUD bars.
 struct TrackBar: View {
     let fraction: Double
     var tint: Color = UI.trackFill
@@ -464,7 +776,9 @@ struct TrackBar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(UI.track)
+                Capsule()
+                    .fill(UI.track)
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 0.5))
                 Capsule()
                     .fill(tint)
                     .frame(width: geo.size.width * CGFloat(max(0, min(1, fraction))))
@@ -474,7 +788,7 @@ struct TrackBar: View {
     }
 }
 
-/// Dense Apple Native monochrome slider with hover/drag thumb reveal, smooth scrubbing, and numeric readout.
+/// Dense Apple Native Liquid Glass slider with hover/drag thumb reveal, smooth scrubbing, and numeric readout.
 struct MonoSliderRow: View {
     let lowSymbol: String
     let highSymbol: String
@@ -486,7 +800,7 @@ struct MonoSliderRow: View {
     @State private var dragging = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 3.5) {
             HStack(spacing: 5) {
                 Text(title.uppercased())
                     .font(UI.sectionTitle)
@@ -496,7 +810,7 @@ struct MonoSliderRow: View {
                 Text("\(Int((min(max(value, 0), 1) * 100).rounded()))%")
                     .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(UI.primaryText.opacity(0.84))
+                    .foregroundStyle(UI.primaryText.opacity(0.88))
             }
 
             HStack(spacing: 6) {
@@ -509,18 +823,21 @@ struct MonoSliderRow: View {
                     let w = max(1, geo.size.width)
                     let clamped = min(max(value, 0), 1)
                     let x = w * CGFloat(clamped)
-                    let barH: CGFloat = (hovering || dragging) && !disabled ? 5.5 : 4
+                    let barH: CGFloat = (hovering || dragging) && !disabled ? 6 : 4.5
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill(UI.track)
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5))
+                            .fill(Color.black.opacity(0.28))
+                            .overlay(Capsule().fill(Color.white.opacity(0.11)))
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5))
                             .frame(height: barH)
-                        Capsule().fill(UI.trackFill).frame(width: max(0, x), height: barH)
+                        Capsule()
+                            .fill(UI.activeSurfaceGradient)
+                            .frame(width: max(0, x), height: barH)
                         Circle()
                             .fill(Color.white)
-                            .frame(width: 10, height: 10)
-                            .offset(x: min(max(0, x - 5), w - 10))
-                            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                            .frame(width: 11, height: 11)
+                            .offset(x: min(max(0, x - 5.5), w - 11))
+                            .shadow(color: .black.opacity(0.38), radius: 2.5, y: 1)
                             .opacity((hovering || dragging) && !disabled ? 1 : 0)
                     }
                     .frame(maxHeight: .infinity)
@@ -552,9 +869,9 @@ struct MonoSliderRow: View {
     }
 }
 
-/// Dense Apple Native monochrome toggle tile designed to sit cleanly inside a shared Control Center
-/// surface. Enabled state uses a crisp white icon disc with obsidian glyph and elevated graphite tile;
-/// disabled/off state uses neutral charcoal and secondary gray typography.
+/// Dense Apple Native Liquid Glass toggle tile designed to sit cleanly inside a shared Control Center
+/// surface. Enabled state uses a satin-white icon disc with obsidian glyph and elevated top-lit glass;
+/// off state uses recessed smoked glass with quiet secondary typography.
 struct ControlModule: View {
     let symbol: String
     let title: String
@@ -567,21 +884,29 @@ struct ControlModule: View {
     @State private var hovering = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
         Button {
             guard !disabled else { return }
             Feedback.tap()
             action()
         } label: {
             let showTrailingDetail = status != "On" && status != "Off" && !status.isEmpty
-            HStack(spacing: 5.5) {
+            HStack(spacing: 6) {
                 Image(systemName: symbol)
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(iconForeground)
-                    .frame(width: 20, height: 20)
+                    .frame(width: 21, height: 21)
                     .background(iconBackground, in: Circle())
+                    .overlay(
+                        Circle().strokeBorder(
+                            on ? Color.white.opacity(0.35) : Color.white.opacity(hovering ? 0.22 : 0.10),
+                            lineWidth: 0.55
+                        )
+                    )
+                    .shadow(color: on ? .black.opacity(0.24) : .clear, radius: 3, y: 1)
                 Text(title)
                     .font(UI.controlLabel)
-                    .foregroundStyle(on ? UI.primaryText : Color.white.opacity(0.80))
+                    .foregroundStyle(on ? UI.primaryText : Color.white.opacity(0.82))
                     .lineLimit(1)
                     .minimumScaleFactor(0.88)
                     .layoutPriority(1)
@@ -594,15 +919,12 @@ struct ControlModule: View {
                         .truncationMode(.tail)
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 6.5)
             .frame(maxWidth: .infinity)
             .frame(height: UI.toggleHeight)
-            .background(tileBackground, in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
-                    .strokeBorder(tileBorder, lineWidth: 0.65)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
+            .background(UI.glassTileGradient(active: on, hovering: hovering), in: shape)
+            .overlay(shape.strokeBorder(tileBorder, lineWidth: 0.65))
+            .contentShape(shape)
         }
         .buttonStyle(MonoPressableButtonStyle())
         .disabled(disabled)
@@ -628,7 +950,7 @@ struct ControlModule: View {
             if let semanticTint { return Theme.on(semanticTint) }
             return UI.onActiveSurface
         }
-        return Color.white.opacity(hovering ? 0.92 : 0.78)
+        return Color.white.opacity(hovering ? 0.94 : 0.80)
     }
 
     private var statusForeground: Color {
@@ -639,13 +961,8 @@ struct ControlModule: View {
         return UI.secondaryText
     }
 
-    private var tileBackground: Color {
-        if on { return hovering ? UI.tileActiveHoverFill : UI.tileActiveFill }
-        return hovering ? UI.tileHoverFill : UI.tileFill
-    }
-
-    private var tileBorder: Color {
-        if on { return UI.tileActiveStroke }
-        return hovering ? Color.white.opacity(0.11) : UI.tileStroke
+    private var tileBorder: LinearGradient {
+        if on { return UI.tileActiveEdge }
+        return hovering ? UI.tileHoverEdge : UI.tileEdge
     }
 }

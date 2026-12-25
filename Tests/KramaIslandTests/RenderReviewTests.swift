@@ -190,5 +190,45 @@ final class RenderReviewTests: XCTestCase {
         let rep = try XCTUnwrap(prompterHost.bitmapImageRepForCachingDisplay(in: bounds))
         prompterHost.cacheDisplay(in: bounds, to: rep)
         try write(rep, named: "prompter")
+
+        let sampleAlert = SecurityAlert(
+            id: "review-security-alert",
+            timestamp: Date(),
+            severity: .critical,
+            category: .fileThreat,
+            title: "Suspicious Installer Blocked",
+            subtitle: "Unsigned script bundle attempting hidden persistence in ~/Library/LaunchAgents.",
+            details: "Review sample",
+            targetPath: FileManager.default.temporaryDirectory.path,
+            sha256: nil,
+            sourceApp: "Safari",
+            indicators: ["Unsigned Binary", "LaunchAgent Hook", "Obfuscated Shell"]
+        )
+        let alertView = SecurityAlertIslandView(engine: state.security, alert: sampleAlert)
+            .frame(width: 444)
+            .background(
+                LinearGradient(
+                    colors: [UI.glassObsidianTop, UI.glassObsidianMid, UI.glassObsidianBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(colors: [UI.semanticCritical.opacity(0.62), UI.semanticCritical.opacity(0.18)], startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.95
+                    )
+            )
+            .padding(10)
+        let alertHost = NSHostingView(rootView: alertView)
+        let alertSize = alertHost.fittingSize
+        alertHost.frame = NSRect(origin: .zero, size: alertSize)
+        window.contentView = alertHost
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let alertRep = try XCTUnwrap(alertHost.bitmapImageRepForCachingDisplay(in: alertHost.bounds))
+        alertHost.cacheDisplay(in: alertHost.bounds, to: alertRep)
+        try write(alertRep, named: "security-alert")
     }
 }

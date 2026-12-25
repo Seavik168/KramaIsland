@@ -397,11 +397,17 @@ struct IslandDropZonesView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
         .padding(.horizontal, 8)
-        .background(isTargeted ? tint.opacity(0.22) : UI.cardFill, in: shape)
+        .background {
+            if isTargeted {
+                shape.fill(LinearGradient(colors: [tint.opacity(0.28), tint.opacity(0.14)], startPoint: .top, endPoint: .bottom))
+            } else {
+                shape.fill(UI.cardGlassGradient)
+            }
+        }
         .overlay(
             shape.strokeBorder(
-                isTargeted ? tint.opacity(0.85) : tint.opacity(0.35),
-                style: StrokeStyle(lineWidth: isTargeted ? 1.75 : 1.15, dash: isTargeted ? [] : [5, 4])
+                isTargeted ? tint.opacity(0.88) : tint.opacity(0.38),
+                style: StrokeStyle(lineWidth: isTargeted ? 1.6 : 1.0, dash: isTargeted ? [] : [5, 4])
             )
         )
         .scaleEffect(isTargeted ? 1.02 : 1.0)
@@ -565,11 +571,11 @@ private struct ShelfFileTile: View {
         }
         .padding(.vertical, 6)
         .frame(width: 76, height: 78)
-        .background(hovering ? UI.tileHoverFill : UI.tileFill,
+        .background(UI.glassTileGradient(active: false, hovering: hovering),
                     in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
-                .strokeBorder(hovering ? Color.white.opacity(0.20) : UI.tileStroke, lineWidth: 0.65)
+                .strokeBorder(hovering ? UI.tileHoverEdge : UI.tileEdge, lineWidth: 0.65)
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }

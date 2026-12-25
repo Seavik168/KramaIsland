@@ -61,11 +61,11 @@ struct NotificationBannerView: View {
                                 Text("+\(queueCount)")
                                     .font(.system(size: 8.5, weight: .bold, design: .rounded))
                                     .monospacedDigit()
-                                    .foregroundStyle(.white.opacity(0.92))
-                                    .padding(.horizontal, 5)
-                                    .frame(height: 15)
-                                    .background(UI.controlFill, in: Capsule())
-                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
+                                    .foregroundStyle(.white.opacity(0.94))
+                                    .padding(.horizontal, 5.5)
+                                    .frame(height: 15.5)
+                                    .background(UI.glassControlGradient(hovering: false), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.55))
                             }
                             .buttonStyle(MonoPressableButtonStyle())
                             .help("\(queueCount) more notification\(queueCount == 1 ? "" : "s") — click to open Inbox")
@@ -148,10 +148,11 @@ struct NotificationBannerView: View {
             .opacity(isHovered ? 0.30 : 0.78)
         }
         .background(
-            LinearGradient(
-                colors: [accentTint.opacity(0.11), Color.clear],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+            RadialGradient(
+                colors: [accentTint.opacity(0.11), accentTint.opacity(0.02), .clear],
+                center: .topLeading,
+                startRadius: 0,
+                endRadius: 180
             )
             .allowsHitTesting(false)
         )
@@ -182,7 +183,11 @@ struct NotificationBannerView: View {
                 .interpolation(.high)
                 .frame(width: 28, height: 28)
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .shadow(color: .black.opacity(0.30), radius: 4, y: 1.5)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(UI.tileEdge, lineWidth: 0.6)
+                )
+                .shadow(color: .black.opacity(0.32), radius: 4, y: 1.5)
 
             if let badge = cornerBadge {
                 Image(systemName: badge.symbol)
@@ -221,10 +226,22 @@ struct NotificationBannerView: View {
                             .lineLimit(1)
                     }
                     .foregroundStyle(copiedCode ? UI.onActiveSurface : UI.primaryText)
-                    .padding(.horizontal, 7)
-                    .frame(height: 18)
-                    .background(copiedCode ? UI.semanticPositive : UI.tileActiveFill, in: Capsule())
-                    .overlay(Capsule().strokeBorder((copiedCode ? UI.semanticPositive : Color.white).opacity(0.28), lineWidth: 0.6))
+                    .padding(.horizontal, 7.5)
+                    .frame(height: 19)
+                    .background(
+                        copiedCode
+                            ? AnyShapeStyle(UI.semanticPositive)
+                            : AnyShapeStyle(UI.glassTileGradient(active: true, hovering: false)),
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule().strokeBorder(
+                            copiedCode
+                                ? LinearGradient(colors: [.white.opacity(0.42), .clear], startPoint: .top, endPoint: .bottom)
+                                : UI.tileActiveEdge,
+                            lineWidth: 0.6
+                        )
+                    )
                 }
                 .buttonStyle(MonoPressableButtonStyle())
             }
@@ -239,10 +256,22 @@ struct NotificationBannerView: View {
                             .lineLimit(1)
                     }
                     .foregroundStyle(UI.primaryText)
-                    .padding(.horizontal, 7)
-                    .frame(height: 18)
-                    .background((note.isMeetingLink ? UI.semanticPositive.opacity(0.24) : UI.controlFill), in: Capsule())
-                    .overlay(Capsule().strokeBorder((note.isMeetingLink ? UI.semanticPositive : Color.white).opacity(0.24), lineWidth: 0.6))
+                    .padding(.horizontal, 7.5)
+                    .frame(height: 19)
+                    .background(
+                        note.isMeetingLink
+                            ? LinearGradient(colors: [UI.semanticPositive.opacity(0.32), UI.semanticPositive.opacity(0.16)], startPoint: .top, endPoint: .bottom)
+                            : UI.glassControlGradient(hovering: false),
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule().strokeBorder(
+                            note.isMeetingLink
+                                ? LinearGradient(colors: [UI.semanticPositive.opacity(0.50), UI.semanticPositive.opacity(0.16)], startPoint: .top, endPoint: .bottom)
+                                : UI.controlEdge,
+                            lineWidth: 0.6
+                        )
+                    )
                 }
                 .buttonStyle(MonoPressableButtonStyle())
             }
@@ -279,11 +308,11 @@ struct NotificationBannerView: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .foregroundStyle(Color.white.opacity(0.86))
-            .padding(.horizontal, 6.5)
-            .frame(height: 18)
-            .background(UI.controlFill, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 0.55))
+            .foregroundStyle(Color.white.opacity(0.88))
+            .padding(.horizontal, 7)
+            .frame(height: 19)
+            .background(UI.glassControlGradient(hovering: false), in: Capsule())
+            .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.6))
         }
         .buttonStyle(MonoPressableButtonStyle())
     }

@@ -134,29 +134,20 @@ struct TasksWorkspace: View {
                     .font(UI.body(11)).foregroundStyle(UI.secondaryText).padding(.horizontal, 6)
             }
             ForEach(store.pending + store.items.filter(\.done)) { item in
-                HStack(spacing: 9) {
-                    TaskCheckmark(store: store, item: item)
-                    Button {
+                TaskItemRow(
+                    store: store,
+                    item: item,
+                    isEditing: editing == item.id,
+                    onEdit: {
                         editing = item.id
                         draft = item.title
                         focused = true
-                    } label: {
-                        Text(item.title)
-                            .font(UI.body(12))
-                            .strikethrough(item.done)
-                            .foregroundStyle(item.done ? UI.secondaryText : UI.primaryText)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Edit task")
-                    IconButton(symbol: "trash", help: "Delete task") {
+                    },
+                    onDelete: {
                         store.remove(item.id)
                         if editing == item.id { resetDraft() }
                     }
-                }
-                .padding(.horizontal, 6)
+                )
             }
         }
         .onAppear { focused = true }
@@ -188,5 +179,45 @@ struct TaskCheckmark: View {
         }
         .buttonStyle(MonoPressableButtonStyle())
         .accessibilityLabel("\(item.done ? "Reopen" : "Complete") \(item.title)")
+    }
+}
+
+private struct TaskItemRow: View {
+    @ObservedObject var store: IslandTaskStore
+    let item: IslandTask
+    let isEditing: Bool
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
+        HStack(spacing: 9) {
+            TaskCheckmark(store: store, item: item)
+            Button(action: onEdit) {
+                Text(item.title)
+                    .font(UI.body(12))
+                    .strikethrough(item.done)
+                    .foregroundStyle(item.done ? UI.secondaryText : UI.primaryText)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Edit task")
+            IconButton(symbol: "trash", help: "Delete task", action: onDelete)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background {
+            if hovering || isEditing {
+                shape.fill(UI.glassTileGradient(active: isEditing, hovering: hovering))
+            } else {
+                shape.fill(UI.tileFill.opacity(0.65))
+            }
+        }
+        .overlay(shape.strokeBorder(isEditing ? UI.tileActiveEdge : (hovering ? UI.tileHoverEdge : UI.tileEdge), lineWidth: 0.6))
+        .onHover { hovering = $0 }
+        .animation(UI.smoothTransition, value: hovering)
     }
 }

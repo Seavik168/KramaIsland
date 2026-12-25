@@ -10,111 +10,35 @@ struct FaceScanView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 6) {
-            FaceScanHeader(
-                status: status,
-                progress: visibleProgress,
-                tone: statusTone,
-                verified: verified
-            ) {
-                if settings.faceScanExpanded {
-                    FaceScanGlyph(engine: engine, size: 25)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            Color.white.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(glyphBorderTint, lineWidth: 0.65)
-                        )
-                }
+        let readout = FaceScanReadout(
+            phase: engine.phase, reason: engine.activeReason, attempt: engine.scanAttempt,
+            progress: engine.enrollmentScene == nil ? engine.scanProgress : engine.enrollProgress,
+            enrollment: engine.enrollmentScene, instruction: engine.enrollStatusText
+        )
+        VStack(spacing: 9) {
+            FaceScanBanner(readout: readout, expanded: settings.faceScanExpanded) {
+                FaceScanGlyph(engine: engine, size: 28)
             }
-
-            if engine.phase == .permissionNeeded {
-                PillButton(title: "Allow Camera Access", symbol: "camera.fill", prominent: true, small: true) {
-                    PrivacyPane.open(PrivacyPane.camera)
-                    engine.cancelScan(immediate: true)
-                }
-            } else if engine.showTouchIDFallback {
-                PillButton(title: "Use Touch ID or Password", symbol: "touchid", small: true) {
-                    engine.authenticateWithTouchID()
+            if engine.phase == .permissionNeeded || engine.showTouchIDFallback {
+                HStack(spacing: 6) {
+                    if engine.phase == .permissionNeeded {
+                        PillButton(title: "Camera Settings", symbol: "camera.fill", prominent: true, small: true) {
+                            engine.cancelScan(immediate: true)
+                            PrivacyPane.open(PrivacyPane.camera)
+                        }
+                    }
+                    if engine.showTouchIDFallback {
+                        PillButton(title: "Touch ID or password", symbol: "touchid", small: true) {
+                            engine.authenticateWithTouchID()
+                        }
+                    }
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .animation(reduceMotion ? nil : Motion.quick, value: engine.showTouchIDFallback)
-        .animation(reduceMotion ? nil : Motion.quick, value: engine.phase == .permissionNeeded)
-    }
-
-    private var visibleProgress: Double? {
-        if engine.isEnrolling { return engine.enrollProgress }
-        if case .scanning = engine.phase { return engine.scanProgress }
-        return nil
-    }
-
-    private var verified: Bool {
-        if case .verified = engine.phase { return true }
-        return false
-    }
-
-    private var statusTone: FaceScanStatusTone {
-        if let scene = engine.enrollmentScene {
-            switch scene {
-            case .ready: return .positive
-            case .failed: return .warning
-            case .capture, .saving: return .active
-            case .introduction, .review: return .neutral
-            }
-        }
-        switch engine.phase {
-        case .searching, .scanning, .cameraMatched, .ownerConfirmation:
-            return .active
-        case .verified:
-            return .positive
-        case .notRecognized:
-            return .critical
-        case .multipleFaces, .permissionNeeded:
-            return .warning
-        case .noFace, .idle:
-            return .neutral
-        }
-    }
-
-    private var glyphBorderTint: Color {
-        switch statusTone {
-        case .active: return FaceScanArtwork.scanTint.opacity(0.32)
-        case .positive: return UI.semanticPositive.opacity(0.45)
-        case .warning: return UI.semanticWarning.opacity(0.40)
-        case .critical: return UI.semanticCritical.opacity(0.45)
-        case .neutral: return Color.white.opacity(0.09)
-        }
-    }
-
-    private var status: String {
-        if let scene = engine.enrollmentScene {
-            switch scene {
-            case .introduction: return "Set up Face Scan"
-            case .capture: return engine.enrollStatusText
-            case .review: return "Confirm in Settings"
-            case .saving: return "Saving profile…"
-            case .ready: return "Face Scan ready"
-            case .failed: return "Setup incomplete"
-            }
-        }
-        switch engine.phase {
-        case .searching(let message), .scanning(let message):
-            return message
-        case .cameraMatched: return "Camera profile matched"
-        case .ownerConfirmation: return "Confirm with macOS"
-        case .verified(let detail, _): return detail
-        case .notRecognized(let detail, let locking): return locking ? "Locking Mac…" : detail
-        case .multipleFaces(let count): return "\(count) faces detected"
-        case .noFace: return "No face detected"
-        case .permissionNeeded: return "Camera access needed"
-        case .idle: return "Face Scan"
-        }
+        .padding(.horizontal, 14)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
+        .animation(reduceMotion || Motion.reduce ? nil : Motion.quick, value: engine.showTouchIDFallback)
     }
 }
 
@@ -143,62 +67,6 @@ enum FaceScanStatusTone {
         case .warning: return UI.semanticWarning
         case .critical: return UI.semanticCritical
         }
-    }
-}
-
-struct FaceScanHeader<Glyph: View>: View {
-    let status: String
-    let progress: Double?
-    var tone: FaceScanStatusTone = .neutral
-    let verified: Bool
-    @ViewBuilder var glyph: Glyph
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 9) {
-            glyph
-            VStack(alignment: .leading, spacing: 3.5) {
-                Text(status)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(tone.textColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.86)
-                if let progress {
-                    GeometryReader { proxy in
-                        Capsule()
-                            .fill(Color.white.opacity(0.12))
-                            .overlay(alignment: .leading) {
-                                Capsule()
-                                    .fill(FaceScanArtwork.scanTint)
-                                    .frame(width: max(4, proxy.size.width * min(1, max(0, progress))))
-                            }
-                    }
-                    .frame(height: 2)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.20), value: progress)
-                    .accessibilityHidden(true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Image(systemName: verified ? "lock.open.fill" : "lock.fill")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(verified ? UI.semanticPositive : UI.secondaryText)
-                .frame(width: 20, height: 20)
-                .background(
-                    verified ? UI.semanticPositive.opacity(0.14) : Color.white.opacity(0.06),
-                    in: Circle()
-                )
-                .overlay(
-                    Circle().strokeBorder(
-                        verified ? UI.semanticPositive.opacity(0.32) : Color.white.opacity(0.08),
-                        lineWidth: 0.6
-                    )
-                )
-                .accessibilityHidden(true)
-        }
-        .frame(minHeight: 30)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Face Scan. " + status)
     }
 }
 
@@ -296,7 +164,7 @@ private struct PrivacyShieldOverlayView: View {
     private let clock = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
     private var canUseFaceScan: Bool {
-        settings.faceScanEnabled && engine.isEnrolled
+        settings.faceScanEnabled && engine.isEnrolled && !engine.cameraPermissionDenied
     }
 
     private var isActivelyScanning: Bool {
@@ -318,9 +186,9 @@ private struct PrivacyShieldOverlayView: View {
 
     private var phaseTone: FaceScanStatusTone {
         switch engine.phase {
-        case .searching, .scanning, .cameraMatched, .ownerConfirmation:
+        case .searching, .scanning, .ownerConfirmation:
             return .active
-        case .verified:
+        case .cameraMatched, .verified:
             return .positive
         case .notRecognized:
             return .critical
@@ -334,10 +202,12 @@ private struct PrivacyShieldOverlayView: View {
     private var topBadgeTitle: String {
         switch engine.phase {
         case .verified: return "Unlocked"
-        case .searching, .scanning, .cameraMatched: return "Scanning"
+        case .cameraMatched: return "Matched"
+        case .searching, .scanning: return "Scanning"
         case .ownerConfirmation: return "Confirm Identity"
         case .notRecognized: return "Not Recognized"
         case .multipleFaces: return "Multiple Faces"
+        case .permissionNeeded: return "Camera Off"
         default: return "Privacy Shield"
         }
     }
@@ -361,11 +231,15 @@ private struct PrivacyShieldOverlayView: View {
         case .multipleFaces(let count):
             return "\(count) faces in view · Only owner allowed"
         case .permissionNeeded:
-            return "Camera access required for Face Scan"
+            return "Camera access is off. Use Touch ID or your Mac password."
         default:
-            return canUseFaceScan
-                ? "Ready to scan · Press Return or click Scan Face"
-                : "Unlock with Touch ID or your Mac password"
+            if canUseFaceScan {
+                return "Ready to scan · Press Return or click Scan Face"
+            }
+            if settings.faceScanEnabled && engine.isEnrolled && engine.cameraPermissionDenied {
+                return "Camera access is off · Unlock with Touch ID or your Mac password"
+            }
+            return "Unlock with Touch ID or your Mac password"
         }
     }
 
@@ -393,11 +267,15 @@ private struct PrivacyShieldOverlayView: View {
         .opacity(appeared ? 1 : 0)
         .ignoresSafeArea()
         .onAppear {
+            engine.refreshCameraPermission()
             if reduceMotion || Motion.reduce {
                 appeared = true
             } else {
                 withAnimation(.easeOut(duration: 0.22)) { appeared = true }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            engine.refreshCameraPermission()
         }
         .onReceive(clock) { now = $0 }
     }
@@ -449,37 +327,41 @@ private struct PrivacyShieldOverlayView: View {
                 .frame(width: 5.5, height: 5.5)
             Image(systemName: isVerified ? "lock.open.fill" : "lock.fill")
                 .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(isVerified ? UI.semanticPositive : Color.white.opacity(0.76))
+                .foregroundStyle(isVerified ? UI.semanticPositive : Color.white.opacity(0.80))
             Text(topBadgeTitle)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.80))
+                .foregroundStyle(Color.white.opacity(0.86))
                 .lineLimit(1)
         }
-        .padding(.horizontal, 11)
-        .frame(height: 24)
-        .background(Color.white.opacity(0.07), in: Capsule())
-        .overlay(
-            Capsule().strokeBorder(
-                isVerified ? UI.semanticPositive.opacity(0.34) : Color.white.opacity(0.11),
-                lineWidth: 0.7
-            )
+        .padding(.horizontal, 12)
+        .frame(height: 26)
+        .liquidGlassCapsule(
+            tint: isVerified ? UI.semanticPositive.opacity(0.28) : UI.glassObsidianMid.opacity(0.56),
+            interactive: false
         )
     }
 
     private var verificationCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return VStack(spacing: 12) {
             // Identity & live biometric status row
             HStack(spacing: 12) {
                 FaceScanGlyph(engine: engine, size: 28)
                     .frame(width: 44, height: 44)
                     .background(
-                        Color.black.opacity(0.42),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        UI.insetSurfaceFill,
+                        in: RoundedRectangle(cornerRadius: 12.5, style: .continuous)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(emblemBorderColor, lineWidth: 0.85)
+                        RoundedRectangle(cornerRadius: 12.5, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [emblemBorderColor, emblemBorderColor.opacity(0.32)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 0.85
+                            )
                     )
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -530,7 +412,7 @@ private struct PrivacyShieldOverlayView: View {
                 }
 
                 ShieldActionButton(
-                    title: "Touch ID",
+                    title: "Touch ID or password",
                     symbol: "touchid",
                     prominent: !canUseFaceScan,
                     disabled: isVerified,
@@ -549,19 +431,30 @@ private struct PrivacyShieldOverlayView: View {
             }
         }
         .padding(14)
-        .frame(width: 344)
-        .background(Color.white.opacity(0.065), in: shape)
-        .overlay(
-            shape.strokeBorder(
+        .frame(width: 392)
+        .background {
+            ZStack {
+                IslandGlassBackdrop(material: .hudWindow)
                 LinearGradient(
-                    colors: [Color.white.opacity(0.18), Color.white.opacity(0.05)],
+                    stops: [
+                        .init(color: UI.glassObsidianTop.opacity(0.72), location: 0.0),
+                        .init(color: UI.glassObsidianMid.opacity(0.64), location: 0.55),
+                        .init(color: UI.glassObsidianBottom.opacity(0.58), location: 1.0),
+                    ],
                     startPoint: .top,
                     endPoint: .bottom
-                ),
-                lineWidth: 0.8
-            )
-        )
-        .shadow(color: .black.opacity(0.42), radius: 28, y: 12)
+                )
+                RadialGradient(
+                    colors: [.white.opacity(0.08), .clear],
+                    center: .top,
+                    startRadius: 0,
+                    endRadius: 210
+                )
+            }
+            .clipShape(shape)
+        }
+        .overlay(shape.strokeBorder(UI.glassRim, lineWidth: 0.85))
+        .shadow(color: .black.opacity(0.46), radius: 30, y: 14)
     }
 
     private var emblemBorderColor: Color {
@@ -629,18 +522,27 @@ private struct ShieldActionButton: View {
                     .font(.system(size: 11, weight: .semibold))
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
+                    .lineLimit(1).minimumScaleFactor(0.85)
             }
             .foregroundStyle(foreground)
             .frame(maxWidth: .infinity)
             .frame(height: 32)
-            .background(background, in: Capsule())
+            .background {
+                if prominent {
+                    Capsule().fill(hovering ? AnyShapeStyle(UI.activeSurfaceHover) : AnyShapeStyle(UI.activeSurfaceGradient))
+                } else {
+                    Capsule().fill(UI.glassControlGradient(hovering: hovering))
+                }
+            }
             .overlay(
                 Capsule().strokeBorder(
-                    prominent ? Color.clear : Color.white.opacity(hovering ? 0.20 : 0.10),
+                    prominent
+                        ? LinearGradient(colors: [.white.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                        : (hovering ? UI.controlHoverEdge : UI.controlEdge),
                     lineWidth: 0.7
                 )
             )
+            .shadow(color: prominent ? .black.opacity(0.24) : .clear, radius: 6, y: 2)
             .contentShape(Capsule())
         }
         .buttonStyle(MonoPressableButtonStyle())
@@ -654,12 +556,7 @@ private struct ShieldActionButton: View {
 
     private var foreground: Color {
         if prominent { return UI.onActiveSurface }
-        return hovering ? UI.primaryText : Color.white.opacity(0.86)
-    }
-
-    private var background: Color {
-        if prominent { return hovering ? UI.activeSurfaceHover : UI.activeSurface }
-        return hovering ? UI.controlHoverFill : UI.controlFill
+        return hovering ? UI.primaryText : Color.white.opacity(0.88)
     }
 }
 
@@ -676,12 +573,12 @@ private struct ShieldCircleButton: View {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(hovering ? UI.primaryText : Color.white.opacity(0.78))
+                .foregroundStyle(hovering ? UI.primaryText : Color.white.opacity(0.80))
                 .frame(width: 32, height: 32)
-                .background(hovering ? UI.controlHoverFill : UI.controlFill, in: Circle())
+                .background(UI.glassControlGradient(hovering: hovering), in: Circle())
                 .overlay(
                     Circle().strokeBorder(
-                        Color.white.opacity(hovering ? 0.20 : 0.10),
+                        hovering ? UI.controlHoverEdge : UI.controlEdge,
                         lineWidth: 0.7
                     )
                 )

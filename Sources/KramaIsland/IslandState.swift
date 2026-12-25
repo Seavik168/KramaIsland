@@ -428,11 +428,18 @@ final class IslandState: ObservableObject {
                 self.isFaceScanVisible = active
             }
         }
+        faceScan.onTouchIDPromptWillAppear = { [weak self] reason in
+            guard let self, reason == .unlockPrivacy, self.isShadeOpen else { return }
+            self.pendingShadeDisplay = self.activeDisplayID
+        }
         faceScan.presentShadeForApproval = { [weak self] in
-            guard let self, let display = self.pendingShadeDisplay,
+            guard let self, !self.faceScan.isShieldActive,
+                  !self.isLauncherOpen, !self.isSmartTilingVisible else { return false }
+            let display = self.pendingShadeDisplay ?? (self.isShadeOpen ? self.activeDisplayID : nil)
+            guard let display,
                   self.activeDisplayID == display, self.managedDisplayIDs.contains(display),
-                  !self.hiddenDisplayIDs.contains(display), !self.faceScan.isShieldActive,
-                  self.isFaceScanVisible, !self.isLauncherOpen, !self.isSmartTilingVisible else { return false }
+                  !self.hiddenDisplayIDs.contains(display) else { return false }
+            guard self.isFaceScanVisible || self.isShadeOpen || self.pendingShadeDisplay != nil else { return false }
             self.openShade(on: display, tab: self.shadeTab)
             return self.isShadeOpen
         }
@@ -665,7 +672,10 @@ final class IslandState: ObservableObject {
     // MARK: - Notification list
 
     var isPrivateContentLocked: Bool {
-        faceScan.isShieldActive || (settings.faceScanEnabled && settings.faceScanPrivacyLock && (!isShadeOpen || !faceScan.isPrivacyUnlocked))
+        if faceScan.isShieldActive { return true }
+        guard settings.faceScanEnabled, settings.faceScanPrivacyLock else { return false }
+        if settings.faceScanPrivacyRelockMinutes == 0 && !isShadeOpen { return true }
+        return !faceScan.isPrivacyUnlocked
     }
 
     var visibleBanner: NotchNotification? { isPrivateContentLocked ? nil : banner }

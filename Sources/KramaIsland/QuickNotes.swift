@@ -193,10 +193,16 @@ struct QuickNotesWorkspace: View {
                                 }
                                 .foregroundStyle(UI.primaryText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 7)
+                                .padding(.horizontal, 7.5)
                                 .padding(.vertical, 6)
-                                .background(store.selectedID == note.id ? Color.white.opacity(0.14) : UI.tileFill,
-                                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .background(
+                                    UI.glassTileGradient(active: store.selectedID == note.id, hovering: false),
+                                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(store.selectedID == note.id ? UI.tileActiveEdge : UI.tileEdge, lineWidth: 0.6)
+                                )
                             }
                             .buttonStyle(MonoPressableButtonStyle())
                         }
@@ -232,12 +238,13 @@ struct QuickNotesWorkspace: View {
                     } label: {
                         Label(isPreviewingMarkdown ? "Edit" : "Preview",
                               systemImage: isPreviewingMarkdown ? "square.and.pencil" : "text.alignleft")
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 9.5, weight: .semibold))
                             .labelStyle(.titleAndIcon)
                             .foregroundStyle(UI.secondaryText)
-                            .padding(.horizontal, 7)
+                            .padding(.horizontal, 8)
                             .frame(height: 22)
-                            .background(UI.controlFill, in: Capsule())
+                            .background(UI.glassControlGradient(hovering: false), in: Capsule())
+                            .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.6))
                     }
                     .buttonStyle(MonoPressableButtonStyle())
                     .help(isPreviewingMarkdown ? "Edit Markdown source" : "Preview formatted Markdown")
@@ -270,7 +277,8 @@ struct QuickNotesWorkspace: View {
                     }
                 }
                 .frame(minHeight: 118)
-                .background(UI.tileFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(UI.insetSurfaceFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UI.insetSurfaceEdge, lineWidth: 0.65))
                 HStack {
                     Text("Saved locally on this Mac")
                         .font(UI.metaFont)

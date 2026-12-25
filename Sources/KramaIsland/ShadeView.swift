@@ -273,15 +273,16 @@ struct ShadeContent: View {
         } label: {
             Image(systemName: "power")
                 .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.84))
+                .foregroundStyle(Color.white.opacity(0.86))
                 .frame(width: UI.headerButtonSize, height: UI.headerButtonSize)
-                .background(UI.controlFill, in: Circle())
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.06), lineWidth: 0.6))
                 .contentShape(Circle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .frame(width: UI.headerButtonSize, height: UI.headerButtonSize)
+        .background(UI.glassControlGradient(hovering: false), in: Circle())
+        .overlay(Circle().strokeBorder(UI.controlEdge, lineWidth: 0.65))
         .help("Power: Lock Screen, Sleep, or Privacy Shield")
         .accessibilityLabel("Power options")
     }
@@ -312,13 +313,7 @@ struct ShadeContent: View {
         }
         .padding(.horizontal, 3)
         .frame(height: IslandLayout.dockHeight)
-        .background {
-            Capsule().fill(LinearGradient(colors: [Color(red: 0.15, green: 0.14, blue: 0.19).opacity(0.96),
-                                                    Color(red: 0.076, green: 0.071, blue: 0.096).opacity(0.94)],
-                                          startPoint: .top, endPoint: .bottom))
-        }
-        .overlay(Capsule().strokeBorder(.white.opacity(0.19), lineWidth: 1))
-        .clipShape(Capsule())
+        .liquidGlassCapsule(tint: UI.glassObsidianMid.opacity(0.66), interactive: true)
         .background {
             GeometryReader { proxy in
                 Color.clear
@@ -326,7 +321,7 @@ struct ShadeContent: View {
                     .onChange(of: proxy.size.width) { state.dockWidths[state.activeDisplayID] = $0 }
             }
         }
-        .shadow(color: .black.opacity(0.32), radius: 5, y: 2)
+        .shadow(color: .black.opacity(0.36), radius: 8, y: 3)
         .fixedSize()
     }
 
@@ -370,10 +365,20 @@ struct ShadeContent: View {
             .foregroundStyle(selected ? UI.primaryText : UI.secondaryText)
             .background {
                 if selected {
-                    Capsule().fill(Color.white.opacity(0.18))
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [.white.opacity(0.22), .white.opacity(0.11)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .overlay(Capsule().strokeBorder(UI.tileActiveEdge, lineWidth: 0.65))
                         .matchedGeometryEffect(id: "tab", in: navigationMotion)
                 } else if hoveredTab == tab {
-                    Circle().fill(UI.controlHoverFill)
+                    Circle()
+                        .fill(UI.glassControlGradient(hovering: true))
+                        .overlay(Circle().strokeBorder(UI.controlEdge, lineWidth: 0.5))
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -637,72 +642,23 @@ struct ShadeContent: View {
         }
     }
 
-    @ViewBuilder
     private func facePrivacyGateCard(compact: Bool) -> some View {
-        if compact {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 8) {
-                    FaceScanGlyph(engine: faceScan, size: 24)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Privacy Locked")
-                            .font(UI.title(11))
-                            .lineLimit(1)
-                        Text(faceScan.isEnrolled ? "Scan your face to view private items" : "Confirm with macOS to view private items")
-                            .font(UI.body(9.5))
-                            .foregroundStyle(UI.secondaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.88)
-                    }
-                    Spacer(minLength: 0)
-                }
-                HStack(spacing: 5) {
-                    PillButton(
-                        title: "Scan Face",
-                        symbol: "faceid",
-                        prominent: true,
-                        small: true,
-                        help: "Unlock private items for this visit with Face Scan"
-                    ) {
-                        state.triggerFaceScan(reason: .unlockPrivacy)
-                    }
-                    PillButton(title: "Verify", symbol: "touchid", small: true, help: "Confirm with macOS") {
-                        faceScan.authenticateWithTouchID(for: .unlockPrivacy)
-                    }
-                    Spacer(minLength: 0)
-                }
+        let availability = FaceUnlockAvailability(enabled: settings.faceScanEnabled, enrolled: faceScan.isEnrolled,
+                                                  cameraDenied: faceScan.cameraPermissionDenied)
+        return FacePrivacyGate(
+            availability: availability, compact: compact,
+            relockMinutes: settings.faceScanPrivacyRelockMinutes,
+            scan: { state.triggerFaceScan(reason: .unlockPrivacy) },
+            verify: { faceScan.authenticateWithTouchID(for: .unlockPrivacy) },
+            configure: {
+                state.closeShade()
+                if availability == .needsCamera { PrivacyPane.open(PrivacyPane.camera) }
+                else { SettingsWindowController.shared.show(tab: "faceScan") }
             }
-            .islandCard(padding: UI.cardPadding)
-        } else {
-            HStack(spacing: 8) {
-                FaceScanGlyph(engine: faceScan, size: 26)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Private Content Locked")
-                        .font(UI.title(11))
-                        .lineLimit(1)
-                    Text(faceScan.isEnrolled ? "Scan your face to view private items" : "Confirm with macOS to view private items")
-                        .font(UI.body(9.5))
-                        .foregroundStyle(UI.secondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.9)
-                }
-                Spacer(minLength: 4)
-                HStack(spacing: 5) {
-                    IconButton(symbol: "touchid", size: 22, help: "Confirm with macOS") {
-                        faceScan.authenticateWithTouchID(for: .unlockPrivacy)
-                    }
-                    PillButton(
-                        title: "Scan Face",
-                        symbol: "faceid",
-                        prominent: true,
-                        small: true,
-                        help: "Unlock private items for this visit with Face Scan"
-                    ) {
-                        state.triggerFaceScan(reason: .unlockPrivacy)
-                    }
-                }
-            }
-            .islandCard(padding: 7)
+        ) {
+            FaceScanGlyph(engine: faceScan, size: 28)
         }
+        .onAppear { faceScan.refreshCameraPermission() }
     }
 
     /// Subtle bottom-right drag grip for direct horizontal & vertical resizing of the Dynamic Island.
@@ -1122,10 +1078,10 @@ private struct QuickControlsSurface: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5.5)
-            .background(UI.tileFill, in: RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous))
+            .background(UI.glassTileGradient(active: false, hovering: false), in: RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
-                    .strokeBorder(UI.tileStroke, lineWidth: 0.6)
+                    .strokeBorder(UI.tileEdge, lineWidth: 0.65)
             )
 
             // Row 5: On-Device Security Guard (File Threat Scanner + Mac Intrusion Check)
@@ -1185,11 +1141,11 @@ private struct QuickControlsSurface: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
-                .foregroundStyle(UI.primaryText.opacity(0.90))
-                .padding(.horizontal, 6.5)
+                .foregroundStyle(UI.primaryText.opacity(0.92))
+                .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .background(UI.controlFill, in: Capsule())
-                .overlay(Capsule().strokeBorder(UI.tileStroke, lineWidth: 0.6))
+                .background(UI.glassControlGradient(hovering: false), in: Capsule())
+                .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.6))
             }
             .buttonStyle(MonoPressableButtonStyle())
             .help("Scan any file, app, DMG, or script for malware & spoofing")
@@ -1209,21 +1165,26 @@ private struct QuickControlsSurface: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
-                .foregroundStyle(UI.primaryText.opacity(0.90))
-                .padding(.horizontal, 6.5)
+                .foregroundStyle(UI.primaryText.opacity(0.92))
+                .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .background(UI.controlFill, in: Capsule())
-                .overlay(Capsule().strokeBorder(UI.tileStroke, lineWidth: 0.6))
+                .background(UI.glassControlGradient(hovering: false), in: Capsule())
+                .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.6))
             }
             .buttonStyle(MonoPressableButtonStyle())
             .help("Run Mac security check (intrusions, LaunchAgents, Firewall & hidden files)")
         }
         .padding(.horizontal, 7.5)
         .padding(.vertical, 5)
-        .background(UI.tileFill, in: RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous))
+        .background(UI.glassTileGradient(active: false, hovering: false), in: RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
-                .strokeBorder(threatCount > 0 ? statusColor.opacity(0.35) : UI.tileStroke, lineWidth: 0.6)
+                .strokeBorder(
+                    threatCount > 0
+                        ? LinearGradient(colors: [statusColor.opacity(0.45), statusColor.opacity(0.14)], startPoint: .top, endPoint: .bottom)
+                        : UI.tileEdge,
+                    lineWidth: 0.65
+                )
         )
     }
 
@@ -1275,14 +1236,14 @@ private struct QuickControlsSurface: View {
             .help("Show paired & connected Bluetooth devices")
             .accessibilityLabel("Show Bluetooth devices")
         }
-        .padding(.leading, 6)
+        .padding(.leading, 6.5)
         .padding(.trailing, 2)
         .frame(maxWidth: .infinity)
         .frame(height: UI.toggleHeight)
-        .background(on ? UI.tileActiveFill : UI.tileFill, in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
+        .background(UI.glassTileGradient(active: on, hovering: false), in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
-                .strokeBorder(on ? UI.tileActiveStroke : UI.tileStroke, lineWidth: 0.7)
+                .strokeBorder(on ? UI.tileActiveEdge : UI.tileEdge, lineWidth: 0.65)
         )
     }
 
@@ -1322,10 +1283,10 @@ private struct QuickControlsSurface: View {
             }
         }
         .padding(8)
-        .background(UI.tileFill, in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
+        .background(UI.insetSurfaceFill, in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
-                .strokeBorder(UI.tileStroke, lineWidth: 0.65)
+                .strokeBorder(UI.insetSurfaceEdge, lineWidth: 0.65)
         )
     }
 
@@ -1411,18 +1372,21 @@ private struct SecondaryToolButton: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
-            .foregroundStyle(active ? UI.onActiveSurface : (hovering ? UI.primaryText : Color.white.opacity(0.84)))
+            .foregroundStyle(active ? UI.onActiveSurface : (hovering ? UI.primaryText : Color.white.opacity(0.86)))
             .padding(.horizontal, 3)
             .frame(maxWidth: .infinity)
             .frame(height: UI.presetHeight)
-            .background(
-                active ? (hovering ? UI.activeSurfaceHover : UI.activeSurface)
-                    : (hovering ? UI.controlHoverFill : UI.tileFill),
-                in: RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
-            )
+            .background {
+                let shape = RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
+                if active {
+                    shape.fill(hovering ? AnyShapeStyle(UI.activeSurfaceHover) : AnyShapeStyle(UI.activeSurfaceGradient))
+                } else {
+                    shape.fill(UI.glassTileGradient(active: false, hovering: hovering))
+                }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
-                    .strokeBorder(active ? Color.clear : (hovering ? Color.white.opacity(0.16) : UI.tileStroke), lineWidth: 0.65)
+                    .strokeBorder(active ? UI.tileActiveEdge : (hovering ? UI.tileHoverEdge : UI.tileEdge), lineWidth: 0.65)
             )
             .contentShape(RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous))
         }
@@ -1618,12 +1582,12 @@ private struct QuickAppTile: View {
             .padding(.horizontal, 3)
             .padding(.vertical, 5.5)
             .background(
-                hovering ? UI.tileHoverFill : UI.tileFill,
+                UI.glassTileGradient(active: false, hovering: hovering),
                 in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
-                    .strokeBorder(hovering ? Color.white.opacity(0.14) : UI.tileStroke, lineWidth: 0.65)
+                    .strokeBorder(hovering ? UI.tileHoverEdge : UI.tileEdge, lineWidth: 0.65)
             )
             .contentShape(RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous))
         }
@@ -1665,10 +1629,14 @@ private struct QuickFilesCard: View {
                             .padding(.horizontal, 3)
                             .frame(maxWidth: .infinity)
                             .frame(height: 20)
-                            .background(
-                                selected ? UI.activeSurface : UI.tileFill,
-                                in: Capsule()
-                            )
+                            .background {
+                                if selected {
+                                    Capsule().fill(UI.activeSurfaceGradient)
+                                } else {
+                                    Capsule().fill(UI.glassTileGradient(active: false, hovering: false))
+                                }
+                            }
+                            .overlay(Capsule().strokeBorder(selected ? UI.tileActiveEdge : UI.tileEdge, lineWidth: 0.55))
                             .contentShape(Capsule())
                     }
                     .buttonStyle(MonoPressableButtonStyle())
@@ -1855,10 +1823,17 @@ struct NotificationHubSection: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .foregroundStyle(selected ? UI.onActiveSurface : Color.white.opacity(0.80))
+            .foregroundStyle(selected ? UI.onActiveSurface : Color.white.opacity(0.84))
             .padding(.horizontal, 6.5)
             .frame(height: 18)
-            .background(selected ? UI.activeSurface : UI.controlFill, in: Capsule())
+            .background {
+                if selected {
+                    Capsule().fill(UI.activeSurfaceGradient)
+                } else {
+                    Capsule().fill(UI.glassControlGradient(hovering: false))
+                }
+            }
+            .overlay(Capsule().strokeBorder(selected ? UI.tileActiveEdge : UI.controlEdge, lineWidth: 0.55))
             .contentShape(Capsule())
         }
         .buttonStyle(MonoPressableButtonStyle())
