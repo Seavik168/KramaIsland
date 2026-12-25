@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 import UniformTypeIdentifiers
 
-/// The whole UI is one black surface flush with the top of the screen: flat top, rounded bottom.
+/// The top of the panel stays flush with the bezel. The navigation dock floats below it.
 /// It grows from the notch into the hover readout, a live-activity HUD, the banner, the shade or
 /// the launcher, so the notch and whatever drops down always read as a single thing.
 struct NotchView: View {
@@ -10,6 +10,7 @@ struct NotchView: View {
     let displayID: CGDirectDisplayID
     @ObservedObject var settings = AppSettings.shared
     @ObservedObject var updater = Updater.shared
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var now = Date()
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
@@ -51,7 +52,7 @@ struct NotchView: View {
         .frame(width: layout.bodyWidth(g))
         .padding(.horizontal, shoulder)
         .background {
-            ZStack {
+            ZStack(alignment: .top) {
                 if seasonal {
                     Color.black
                     if showsTrim {
@@ -59,10 +60,25 @@ struct NotchView: View {
                                        center: ChristmasPalette.lightSource, startRadius: 0,
                                        endRadius: layout.bodyWidth(g) * 0.48)
                     }
+                } else if layout.hasDock {
+                    if settings.translucentShade && !reduceTransparency {
+                        IslandGlassBackdrop()
+                        LinearGradient(stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black.opacity(0.95), location: 0.24),
+                            .init(color: Color(red: 0.09, green: 0.065, blue: 0.15).opacity(0.64), location: 0.65),
+                            .init(color: Color(red: 0.22, green: 0.16, blue: 0.31).opacity(0.60), location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                        RadialGradient(colors: [Color.purple.opacity(0.12), .clear],
+                                       center: .bottomTrailing, startRadius: 0, endRadius: layout.bodyWidth(g) * 0.60)
+                    } else {
+                        Color(white: 0.075)
+                    }
+                    Color.black.frame(height: g.contentInset)
                 } else if usesGlassSurface {
                     ZStack(alignment: .top) {
                         IslandGlassBackdrop()
-                        Color.black.opacity(settings.translucentShade ? 0.64 : 0.84)
+                        Color.black.opacity(settings.translucentShade ? 0.76 : 0.94)
                         // Keep the top notch strip pure black so it melts invisibly into the hardware bezel.
                         LinearGradient(
                             colors: [.black, .black.opacity(0.92), .clear],
@@ -75,11 +91,15 @@ struct NotchView: View {
                     Color.black
                 }
                 if showsTrim {
-                    ChristmasTrim(notchWidth: g.hasNotch ? g.notchWidth : 0, notchHeight: g.notchHeight)
+                    ChristmasTrim(notchWidth: g.hasNotch ? g.notchWidth : 0, notchHeight: g.contentInset)
+                        .frame(height: g.contentInset)
+                        .clipped()
                         .id(layout.mode)
                         .padding(.horizontal, shoulder)
                 }
             }
+            .clipShape(shape)
+            .padding(.bottom, layout.dockInset)
         }
         .environment(\.christmasAccent, seasonal ? ChristmasPalette.silver : nil)
         .clipShape(shape)
@@ -99,6 +119,7 @@ struct NotchView: View {
                                        startPoint: .top, endPoint: .bottom),
                         lineWidth: 0.75
                     )
+                    .padding(.bottom, layout.dockInset)
                     .allowsHitTesting(false)
             } else if !g.hasNotch {
                 // Crisp subtle glass edge on external / non-notch displays so the resting pill reads cleanly.
@@ -112,7 +133,8 @@ struct NotchView: View {
             // CoreAnimation never re-rasterizes the full view subtree to build a shadow mask.
             if shadowOpacity(layout) > 0 {
                 shape
-                    .fill(Color.black)
+                    .fill(Color.black.opacity(layout.hasDock ? 0.42 : 1))
+                    .padding(.bottom, layout.dockInset)
                     .shadow(color: .black.opacity(shadowOpacity(layout)), radius: 12, y: 5)
             }
         }
@@ -124,6 +146,12 @@ struct NotchView: View {
             }
         )
         .contentShape(shape)
+        .contextMenu {
+            if [.collapsed, .compact, .expanded].contains(layout.mode) || (layout.mode == .shade && state.shadeTab == .home) {
+                Button("Edit Widgets…") { state.editWidgets(on: displayID) }
+                Button("Island Settings…") { SettingsWindowController.shared.show() }
+            }
+        }
         .onTapGesture {
             switch layout.mode {
             case .banner, .volume, .securityAlert: break    // interactive HUD / banner handles its own taps & buttons
@@ -140,7 +168,8 @@ struct NotchView: View {
                 } else {
                     state.activities.dismissByUser()
                 }
-            case .collapsed, .compact, .expanded: state.toggleShade(on: displayID)
+            case .collapsed, .compact, .expanded:
+                state.openShade(on: displayID)
             case .shade, .launcher, .smartTiling: break   // inner controls handle taps
             }
         }
@@ -256,7 +285,11 @@ struct NotchView: View {
         case .expanded:
             VStack(spacing: 0) {
                 notchClearance(g)
-                expandedContent
+                if layout.previewWidgets {
+                    ShadeContent(state: state, preview: true)
+                } else {
+                    expandedContent
+                }
             }
             .islandBranch(.expanded)
 
@@ -361,7 +394,10 @@ struct NotchView: View {
             ) {
                 state.toggleLauncher()
             }
-            notificationsButton
+            if settings.notificationsEnabled { notificationsButton }
+            IconButton(symbol: "square.grid.2x2.fill", size: 24, help: "Open Home") {
+                state.openShade(on: displayID, tab: .home)
+            }
             IconButton(
                 symbol: "slider.horizontal.3",
                 size: 24,

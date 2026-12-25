@@ -65,9 +65,12 @@ final class AppSettings: ObservableObject {
     @Pref("helloGreetingMode", "always") var helloGreetingMode: String       // "always" (every start/restart) or "boot" (Mac reboot only)
     @Pref("lastHelloBootTime", 0) var lastHelloBootTime: Int                 // kern.boottime when "hello" last played
     @Pref("hoverDelay", 0.03) var hoverDelay: Double
+    @Pref("shadeStartTab", "home") var shadeStartTab: String
+    @Pref("showWidgetsOnHover", true) var showWidgetsOnHover: Bool
+    @Pref("homeWidgetOrder", HomeWidget.defaults.map(\.rawValue)) var homeWidgetOrder: [String]
     @Pref("haptics", true) var haptics: Bool
     @Pref("sounds", false) var sounds: Bool
-    @Pref("christmasThemeEnabled", true) var christmasThemeEnabled: Bool
+    @Pref("christmasThemeEnabled", false) var christmasThemeEnabled: Bool
     @Pref("accentHex", "#FFFFFF") var accentHex: String
     @Pref("translucentShade", true) var translucentShade: Bool
     @Pref("islandShadow", true) var islandShadow: Bool                     // a window's shadow under the open island
@@ -77,6 +80,7 @@ final class AppSettings: ObservableObject {
     @Pref("shadeCompactProMigratedV2", false) var shadeCompactProMigratedV2: Bool
     @Pref("shadeProfessionalLayoutMigratedV3", false) var shadeProfessionalLayoutMigratedV3: Bool
     @Pref("compactShadeMigratedV4", false) private var compactShadeMigratedV4: Bool
+    @Pref("stripHomeMigratedV5", false) private var stripHomeMigratedV5: Bool
     @Pref("islandCompactWidthOffset", 0.0) var islandCompactWidthOffset: Double   // extra compact/notch width (-10...160)
     @Pref("islandCompactHeightOffset", 0.0) var islandCompactHeightOffset: Double // extra compact/notch height (0...24)
     @Pref("islandDisplaySizesJSON", "") var islandDisplaySizesJSON: String        // per-display size overrides keyed by display name
@@ -205,9 +209,7 @@ final class AppSettings: ObservableObject {
     var clampedCompactWidthOffset: CGFloat { CGFloat(min(max(islandCompactWidthOffset, -10), 160)) }
     var clampedCompactHeightOffset: CGFloat { CGFloat(min(max(islandCompactHeightOffset, 0), 24)) }
 
-    /// One-time migrations to the refined Compact Pro horizontal Control Center (`548 × 296 pt`)
-    /// from legacy narrow vertical presets or oversized `720 × 450/420` v1.6.0–1.6.3 defaults,
-    /// while preserving custom notch bar offsets and explicit custom sizes.
+    /// Move old stock presets to the current defaults once per version.
     func migrateLegacyVerticalSizesIfNeeded() {
         let targetW = Double(IslandLayout.defaultShadeWidth)
         let targetH = Double(IslandLayout.defaultShadeHeight)
@@ -285,6 +287,15 @@ final class AppSettings: ObservableObject {
             }
             if profiles != updated { perDisplayIslandSizes = updated }
             compactShadeMigratedV4 = true
+        }
+        if !stripHomeMigratedV5 {
+            // Upgrade the previous stock global layout once. Keep explicit widget arrangements
+            // and per-display profiles intact, including displays deliberately set to Compact.
+            if globalIslandSize == IslandSizeProfile(width: 532, height: 244, compactWidthOffset: 0, compactHeightOffset: 0),
+               UserDefaults.standard.object(forKey: "homeWidgetOrder") == nil {
+                islandWidth = targetW
+            }
+            stripHomeMigratedV5 = true
         }
     }
 

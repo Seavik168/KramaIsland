@@ -14,10 +14,13 @@ struct CameraMirrorView: NSViewRepresentable {
 
 final class CameraPreviewNSView: NSView {
     private let session = AVCaptureSession()
+    private let sessionQueue = DispatchQueue(label: "KramaIsland.cameraMirror", qos: .userInitiated)
+    private var isPreviewRequested = false
     private var preview: AVCaptureVideoPreviewLayer?
     private let label = NSTextField(labelWithString: "")
 
     func start() {
+        isPreviewRequested = true
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
         label.textColor = .secondaryLabelColor
@@ -28,8 +31,11 @@ final class CameraPreviewNSView: NSView {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized: configure()
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { ok in
-                DispatchQueue.main.async { ok ? self.configure() : self.denied() }
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] ok in
+                DispatchQueue.main.async {
+                    guard let self, self.isPreviewRequested else { return }
+                    ok ? self.configure() : self.denied()
+                }
             }
         default: denied()
         }
@@ -56,11 +62,15 @@ final class CameraPreviewNSView: NSView {
         self.layer?.addSublayer(layer)
         preview = layer
         label.isHidden = true
-        DispatchQueue.global(qos: .userInitiated).async { self.session.startRunning() }
+        sessionQueue.async { [session] in session.startRunning() }
     }
 
     func stop() {
-        if session.isRunning { session.stopRunning() }
+        isPreviewRequested = false
+        // Always enqueue behind a possible in-flight start, even if isRunning is still false.
+        sessionQueue.async { [session] in
+            if session.isRunning { session.stopRunning() }
+        }
     }
 
     override func layout() {

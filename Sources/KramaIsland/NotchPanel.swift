@@ -173,7 +173,9 @@ final class NotchPanel: NSPanel {
             bottomPad = 10 + extraMargin
         }
 
-        return geometry.containsIslandPoint(pt, width: width, height: height,
+        let targetWidth = layout.hitWidth(width, height: height, distanceFromTop: geometry.islandFrame.maxY - pt.y,
+                                          dockWidth: state.dockWidths[displayID])
+        return geometry.containsIslandPoint(pt, width: targetWidth, height: height,
                                             horizontalPad: horizontalPad, bottomPad: bottomPad)
     }
 
@@ -281,6 +283,7 @@ final class NotchPanelManager {
             panel.close()
             panels.removeValue(forKey: id)
             state.renderedSurfaceSizes.removeValue(forKey: id)
+            state.dockWidths.removeValue(forKey: id)
         }
 
         // Create or reposition panels for every active target display.

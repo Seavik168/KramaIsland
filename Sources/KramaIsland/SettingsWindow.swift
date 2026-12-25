@@ -454,10 +454,25 @@ struct SettingsView: View {
 
     private var appearanceAndFeelSection: some View {
         SettingSection("Appearance & Feel") {
+            SettingRow(symbol: "square.grid.2x2.fill", tint: .blue, title: "Open island to",
+                       subtitle: "Right-click the island to arrange Home widgets") {
+                Picker("Open island to", selection: $settings.shadeStartTab) {
+                    Text("Home").tag("home")
+                    Text("Controls").tag("controls")
+                    Text("Calendar").tag("calendar").disabled(!settings.calendarEnabled)
+                }
+                .labelsHidden()
+                .frame(width: 124)
+            }
+            SettingDivider()
+            SettingToggleRow(symbol: "cursorarrow", tint: .teal, title: "Show widgets on hover",
+                             subtitle: "Preview Home without switching apps",
+                             isOn: $settings.showWidgetsOnHover)
+            SettingDivider()
             SettingToggleRow(
                 symbol: "snowflake", tint: ChristmasPalette.silver,
                 title: "Christmas theme",
-                subtitle: "White snow drifts through a pool of light on a black island",
+                subtitle: "Snow and a sleigh along the top edge of the island",
                 isOn: $settings.christmasThemeEnabled
             )
             SettingDivider()
@@ -514,8 +529,8 @@ struct SettingsView: View {
             SettingDivider()
             SettingToggleRow(
                 symbol: "rectangle.on.rectangle.angled", tint: .secondary,
-                title: "Translucent shade cards",
-                subtitle: "Subtle glass surfaces inside the true-black island",
+                title: "Translucent island",
+                subtitle: "Blend the open panel with your desktop",
                 isOn: $settings.translucentShade
             )
             SettingDivider()
@@ -904,7 +919,7 @@ struct SettingsView: View {
             SettingToggleRow(
                 symbol: "cloud.sun.fill", tint: .blue,
                 title: "Local Weather",
-                subtitle: "Hourly forecast in the Shade; asks macOS for location only when opened",
+                subtitle: "Load or refresh to send rounded coordinates to Open-Meteo",
                 isOn: $settings.weatherEnabled
             )
             SettingDivider()
@@ -1512,10 +1527,21 @@ struct SettingsView: View {
             SettingSection("Data & Reset") {
                 SettingRow(
                     symbol: "trash.fill", tint: .orange,
-                    title: "Clear local history & cache",
-                    subtitle: "Wipes clipboard history, shelf items, recent alerts, and launcher recents"
+                    title: "Clear local data",
+                    subtitle: "Deletes notes, tasks, clipboard history, Shelf references, recent alerts and launcher history"
                 ) {
-                    Button(clearedLocalData ? "Cleared ✓" : "Clear Data") {
+                    Button(clearedLocalData ? "Cleared ✓" : "Clear Data…") {
+                        let alert = NSAlert()
+                        alert.alertStyle = .warning
+                        alert.messageText = "Delete notes, tasks and history?"
+                        alert.informativeText = "This permanently clears all Quick Notes, tasks, clipboard history, alerts and launcher recents. Files on the Shelf stay on disk."
+                        alert.addButton(withTitle: "Cancel")
+                        alert.addButton(withTitle: "Delete Data").hasDestructiveAction = true
+                        guard alert.runModal() == .alertSecondButtonReturn else { return }
+                        guard IslandState.shared?.tasks.clear() == true else {
+                            permissionNote = "Couldn’t clear tasks. No other data was deleted."
+                            return
+                        }
                         NotificationCenter.default.post(name: .notchClearLocalData, object: nil)
                         clearedLocalData = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { clearedLocalData = false }
@@ -1579,9 +1605,10 @@ struct SettingsView: View {
 
         let presets: [(String, Double, Double, Double, Double)] = [
             ("Mini", 400, 340, 0, 0),
-            ("Compact", Double(IslandLayout.defaultShadeWidth), Double(IslandLayout.defaultShadeHeight), 0, 0),
+            ("Compact", 532, Double(IslandLayout.defaultShadeHeight), 0, 0),
             ("Balanced", 620, 340, 0, 0),
             ("Wide", 720, 410, 24, 2),
+            ("Strip", Double(IslandLayout.defaultShadeWidth), Double(IslandLayout.defaultShadeHeight), 0, 0),
         ]
 
         let screenW: CGFloat = 122

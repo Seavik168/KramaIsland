@@ -277,6 +277,7 @@ struct TransportButton: View {
 struct ProgressStrip: View {
     let media: NowPlaying
     let onSeek: (TimeInterval) -> Void
+    var compact = false
     @State private var hovering = false
 
     var body: some View {
@@ -284,7 +285,7 @@ struct ProgressStrip: View {
             let elapsed = media.liveElapsed
             let fraction = media.duration > 0 ? min(max(elapsed / media.duration, 0), 1) : 0
             let remaining = max(0, Int((media.duration - elapsed).rounded()))
-            HStack(spacing: 8) {
+            HStack(spacing: compact ? 5 : 8) {
                 Text(Self.clock(elapsed))
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -305,7 +306,8 @@ struct ProgressStrip: View {
                 .animation(Motion.quick, value: hovering)
                 Text(media.duration > 0 ? (remaining == 0 ? "0:00" : "-" + Self.clock(TimeInterval(remaining))) : "–:––")
             }
-            .font(UI.caption())
+            .font(compact ? UI.caption(9) : UI.caption())
+            .minimumScaleFactor(0.75)
             .monospacedDigit()
             .foregroundStyle(UI.secondaryText)
         }
