@@ -45,10 +45,21 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>KramaIsland shows an indicator when the microphone is in use.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>KramaIsland uses your location only when you open Local Weather to show a forecast in the island.</string>
+	<string>When you load or refresh Weather, KramaIsland sends rounded coordinates to Open-Meteo for a local forecast.</string>
 	<key>NSLocationUsageDescription</key>
-	<string>KramaIsland uses your location only when you open Local Weather to show a forecast in the island.</string>
+	<string>When you load or refresh Weather, KramaIsland sends rounded coordinates to Open-Meteo for a local forecast.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>KramaIsland shows AirPods and other Bluetooth devices connecting, with their battery level.</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.kramaisland.home-widget</string>
+			<key>UTTypeDescription</key>
+			<string>KramaIsland Home Widget</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+		</dict>
+	</array>
 </dict>
 </plist>

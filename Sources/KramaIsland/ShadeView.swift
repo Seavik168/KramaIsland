@@ -1,12 +1,7 @@
 import Combine
 import SwiftUI
 
-/// Apple Native Monochrome Horizontal Control Center rendered inside the Dynamic Island.
-///
-/// Organizes controls into a compact header (`Controls` | `Shelf` | `Inbox`), two balanced columns
-/// in horizontal mode (`>= 540 pt`) with graceful single-column fallback, shared visual surfaces
-/// instead of fragmented micro-cards, and an expandable `More Controls` disclosure so secondary
-/// hardware and productivity controls stay 1 click away without overcrowding the primary view.
+/// Shared navigation and scroll budget for the click-open island.
 struct ShadeContent: View {
     @ObservedObject var state: IslandState
     @ObservedObject var settings = AppSettings.shared
@@ -28,6 +23,7 @@ struct ShadeContent: View {
 
     @Environment(\.christmasAccent) private var christmasAccent
     @Namespace private var navigationMotion
+    @State private var hoveredTab: ShadeTab?
     @State private var now = Date()
     @State private var copied: String?
     @State private var resizeHovering = false
@@ -39,7 +35,10 @@ struct ShadeContent: View {
     @State private var showBluetoothDevices = false
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
-    init(state: IslandState) {
+    let preview: Bool
+
+    init(state: IslandState, preview: Bool = false) {
+        self.preview = preview
         self.state = state
         self.shelf = state.shelf
         self.notes = state.notes
@@ -56,15 +55,15 @@ struct ShadeContent: View {
     }
 
     private var availableTabs: [ShadeTab] {
-        var tabs: [ShadeTab] = [.controls]
+        var tabs: [ShadeTab] = [.home, .controls]
         if settings.calendarEnabled { tabs.append(.calendar) }
-        tabs += [.shelf, .notes]
+        tabs += [.shelf, .notes, .tasks]
         if settings.notificationsEnabled { tabs.append(.notifications) }
         return tabs
     }
 
     private var effectiveTab: ShadeTab {
-        availableTabs.contains(state.shadeTab) ? state.shadeTab : .controls
+        !preview && availableTabs.contains(state.shadeTab) ? state.shadeTab : .home
     }
 
     private var transitionAnimation: Animation {
@@ -78,55 +77,90 @@ struct ShadeContent: View {
         let activeSize = settings.sizeProfile(forDisplayID: activeDisplayID)
         let bodyW = activeLayout.bodyWidth(activeGeo)
         let isHorizontal = bodyW >= 500
-        let scrollH = activeLayout.shadeScrollHeight(activeGeo)
+        let widgets = settings.visibleWidgets
+        let columns = HomeLayout.columns(width: bodyW, count: widgets.count)
+        let gridVisible = effectiveTab == .home && (preview || !state.editingWidgets) && !widgets.isEmpty
+        let rows = (widgets.count + columns - 1) / columns
+        let gridHeight = HomeLayout.height(rows: rows) + 1
+        var budget = activeLayout
+        // A stock-size island can grow to fit the four defaults when a small display wraps them.
+        if gridVisible && budget.customHeight == IslandLayout.defaultShadeHeight {
+            budget.customHeight = max(budget.customHeight, HomeLayout.height(rows: min(4, rows)) + 1)
+        }
+        if effectiveTab == .notes && bodyW < 560 && budget.customHeight == IslandLayout.defaultShadeHeight {
+            budget.customHeight = 364
+        }
+        let scrollH = budget.shadeScrollHeight(activeGeo)
         let isTallerThanDefault = activeSize.clampedHeight > IslandLayout.defaultShadeHeight + 1
-        let layout = isHorizontal ? AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-                                  : AnyLayout(VStackLayout(spacing: 8))
+        let fittedHeight = gridVisible ? gridHeight : max(100, contentHeight)
         let transition: AnyTransition = reduceMotion || Motion.reduce
             ? .opacity : .opacity.combined(with: .offset(y: 6))
 
-        layout {
-            VStack(spacing: 8) {
-                if effectiveTab != .calendar { headerBar }
-                ScrollView {
-                    Group {
-                        switch effectiveTab {
-                        case .controls:
-                            controlsWorkspace(isHorizontal: isHorizontal)
-                        case .calendar:
-                            CalendarWorkspace(module: calendar, isHorizontal: bodyW >= 560)
-                        case .shelf:
-                            shelfAndClipboardWorkspace(isHorizontal: bodyW >= 560)
-                        case .notes:
+        return VStack(spacing: 9) {
+            if effectiveTab != .calendar && effectiveTab != .home { headerBar }
+            ScrollView {
+                Group {
+                    switch effectiveTab {
+                    case .home:
+                        if !preview && state.editingWidgets {
+                            WidgetEditor(wide: isHorizontal) { state.editingWidgets = false }
+                        } else if settings.visibleWidgets.isEmpty {
+                            VStack(spacing: 9) {
+                                Text("Choose what appears on Home").font(UI.title(13))
+                                PillButton(title: "Edit widgets", symbol: "square.grid.2x2", prominent: true) {
+                                    state.editingWidgets = true
+                                }
+                            }.frame(maxWidth: .infinity, minHeight: 112)
+                        } else {
+                            HomeGrid(state: state, widgets: widgets, preview: preview, columns: columns, now: now)
+                        }
+                    case .tasks:
+                        if isPrivateLocked {
+                            facePrivacyGateCard(compact: !isHorizontal)
+                        } else {
+                            TasksWorkspace(store: state.tasks)
+                        }
+                    case .controls:
+                        controlsWorkspace(isHorizontal: isHorizontal)
+                    case .calendar:
+                        CalendarWorkspace(module: calendar, isHorizontal: bodyW >= 560)
+                    case .shelf:
+                        shelfAndClipboardWorkspace(isHorizontal: bodyW >= 560)
+                    case .notes:
+                        if isPrivateLocked {
+                            facePrivacyGateCard(compact: !isHorizontal)
+                        } else {
                             QuickNotesWorkspace(store: notes, isHorizontal: bodyW >= 560)
-                        case .notifications:
-                            notificationsWorkspace(isHorizontal: isHorizontal)
+                                .onAppear { state.createPendingNoteIfUnlocked() }
                         }
+                    case .notifications:
+                        notificationsWorkspace(isHorizontal: isHorizontal)
                     }
-                    .id(effectiveTab)
-                    .padding(.bottom, 1)
-                    .background(
-                        GeometryReader { proxy in
-                            Color.clear
-                                .onAppear { contentHeight = proxy.size.height }
-                                .onChange(of: proxy.size.height) { contentHeight = $0 }
-                        }
-                    )
-                    .transition(transition)
                 }
-                .frame(height: isTallerThanDefault ? scrollH : min(scrollH, max(100, contentHeight)))
-                .animation(reduceMotion || Motion.reduce ? nil : .easeOut(duration: 0.22), value: contentHeight)
-                .scrollIndicators(.never)
+                .padding(.bottom, 1)
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onAppear { contentHeight = proxy.size.height }
+                            .onChange(of: proxy.size.height) { contentHeight = $0 }
+                    }
+                )
+                .transition(transition)
             }
-            .frame(maxWidth: .infinity)
-            navigationBar(vertical: isHorizontal)
+            .frame(height: isTallerThanDefault && effectiveTab != .home ? scrollH : min(scrollH, fittedHeight))
+            .animation(reduceMotion || Motion.reduce ? nil : .easeOut(duration: 0.22), value: contentHeight)
+            .scrollIndicators(.automatic)
+            .id(effectiveTab.rawValue + (state.editingWidgets ? "-edit" : ""))
+            navigationBar
+                .padding(.top, 5 + IslandLayout.dockGap)
         }
-        .padding(.horizontal, 11)
-        .padding(.top, 2)
-        .padding(.bottom, 10)
+        .padding(.horizontal, bodyW > 650 ? 16 : 12)
+        .padding(.top, 5)
         .frame(maxWidth: .infinity)
         .foregroundStyle(UI.primaryText)
-        .overlay(alignment: .bottomTrailing) { resizeGrip }
+        .overlay(alignment: .bottomTrailing) {
+            if !preview { resizeGrip.padding(.bottom, activeLayout.dockInset) }
+        }
         .onReceive(clock) { now = $0 }
         .onAppear { refreshVisibleTab(effectiveTab) }
         .onChange(of: effectiveTab) { tab in refreshVisibleTab(tab) }
@@ -156,7 +190,7 @@ struct ShadeContent: View {
             if showMoreControls { networkVPN.startLive() }
         case .shelf: quickFiles.refresh()
         case .notifications: state.refreshNotifications()
-        case .calendar, .notes: break
+        case .home, .calendar, .notes, .tasks: break
         }
     }
 
@@ -209,29 +243,33 @@ struct ShadeContent: View {
         .padding(.horizontal, 2)
     }
 
+    @ViewBuilder private var powerActions: some View {
+        Button {
+            state.closeShade()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                FaceScanEngine.shared.activatePrivacyShield()
+            }
+        } label: {
+            Label("Lock with Dynamic Island (⌃⌥L)", systemImage: "lock.shield.fill")
+        }
+        Divider()
+        Button {
+            state.closeShade()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { QuickSystem.lockScreen() }
+        } label: {
+            Label("macOS Lock Screen", systemImage: "lock.fill")
+        }
+        Button {
+            state.closeShade()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { QuickSystem.sleepMac() }
+        } label: {
+            Label("Sleep Mac", systemImage: "moon.zzz.fill")
+        }
+    }
+
     private var powerMenuButton: some View {
         Menu {
-            Button {
-                state.closeShade()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
-                    FaceScanEngine.shared.activatePrivacyShield()
-                }
-            } label: {
-                Label("Lock with Dynamic Island (⌃⌥L)", systemImage: "lock.shield.fill")
-            }
-            Divider()
-            Button {
-                state.closeShade()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { QuickSystem.lockScreen() }
-            } label: {
-                Label("macOS Lock Screen", systemImage: "lock.fill")
-            }
-            Button {
-                state.closeShade()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { QuickSystem.sleepMac() }
-            } label: {
-                Label("Sleep Mac", systemImage: "moon.zzz.fill")
-            }
+            powerActions
         } label: {
             Image(systemName: "power")
                 .font(.system(size: 9.5, weight: .semibold))
@@ -248,71 +286,141 @@ struct ShadeContent: View {
         .accessibilityLabel("Power options")
     }
 
-    private func navigationBar(vertical: Bool) -> some View {
-        let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
-        return layout {
+    private var navigationBar: some View {
+        HStack(spacing: 1) {
             ForEach(availableTabs) { tab in tabSegmentButton(tab) }
+            Menu {
+                Button("Edit Widgets…") { state.editWidgets(on: state.activeDisplayID) }
+                Button("Search…") { state.openLauncherFromShade() }
+                Button("Settings…") { SettingsWindowController.shared.show() }
+                Divider()
+                powerActions
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(UI.secondaryText)
+                    .frame(width: 27, height: 28)
+                    .overlay(alignment: .topTrailing) {
+                        if updater.available != nil { Circle().fill(UI.info).frame(width: 6, height: 6) }
+                    }
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Edit widgets, search, settings and power")
+            .accessibilityLabel("Island options")
         }
-        .padding(3)
-        .background(Color.white.opacity(0.045), in: Capsule())
+        .padding(.horizontal, 3)
+        .frame(height: IslandLayout.dockHeight)
+        .background {
+            Capsule().fill(LinearGradient(colors: [Color(red: 0.15, green: 0.14, blue: 0.19).opacity(0.96),
+                                                    Color(red: 0.076, green: 0.071, blue: 0.096).opacity(0.94)],
+                                          startPoint: .top, endPoint: .bottom))
+        }
+        .overlay(Capsule().strokeBorder(.white.opacity(0.19), lineWidth: 1))
+        .clipShape(Capsule())
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { state.dockWidths[state.activeDisplayID] = proxy.size.width }
+                    .onChange(of: proxy.size.width) { state.dockWidths[state.activeDisplayID] = $0 }
+            }
+        }
+        .shadow(color: .black.opacity(0.32), radius: 5, y: 2)
+        .fixedSize()
+    }
+
+    private func badgeCount(for tab: ShadeTab) -> Int {
+        if tab == .notifications && settings.notificationUnreadDot { return state.unreadCount }
+        if tab == .shelf && settings.shelfEnabled { return shelf.items.count }
+        return 0
     }
 
     private func tabSegmentButton(_ tab: ShadeTab) -> some View {
         let selected = effectiveTab == tab
         let shortcutKey: KeyEquivalent = {
             switch tab {
+            case .home:          return "0"
             case .controls:      return "1"
             case .calendar:      return "5"
             case .shelf:         return "2"
             case .notes:         return "3"
             case .notifications: return "4"
+            case .tasks:         return "6"
             }
         }()
 
         return Button {
             Feedback.tap()
-            withAnimation(transitionAnimation) { state.shadeTab = tab }
+            withAnimation(transitionAnimation) {
+                state.editingWidgets = false
+                state.openShade(on: state.activeDisplayID, tab: tab)
+            }
         } label: {
-            Image(systemName: tabSymbol(tab))
-                .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                .foregroundStyle(selected ? (christmasAccent ?? UI.info) : UI.secondaryText)
-                .frame(width: 30, height: 30)
-                .background {
-                    if selected {
-                        Circle().fill((christmasAccent ?? UI.info).opacity(0.15))
-                            .matchedGeometryEffect(id: "tab", in: navigationMotion)
-                    }
+            HStack(spacing: 5) {
+                Image(systemName: tabSymbol(tab))
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .frame(width: 16)
+                if selected {
+                    Text(tabTitle(tab)).font(UI.title(11)).lineLimit(1)
                 }
-                .overlay(alignment: .topTrailing) {
-                    if tab == .notifications && state.unreadCount > 0 {
-                        Circle().fill(UI.info).frame(width: 5, height: 5).padding(3)
-                    }
+            }
+            .padding(.horizontal, selected ? 9 : 6)
+            .frame(height: 28)
+            .foregroundStyle(selected ? UI.primaryText : UI.secondaryText)
+            .background {
+                if selected {
+                    Capsule().fill(Color.white.opacity(0.18))
+                        .matchedGeometryEffect(id: "tab", in: navigationMotion)
+                } else if hoveredTab == tab {
+                    Circle().fill(UI.controlHoverFill)
                 }
-                .contentShape(Circle())
+            }
+            .overlay(alignment: .topTrailing) {
+                let count = badgeCount(for: tab)
+                if count > 0 {
+                    Text(count > 99 ? "99+" : String(count))
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 3).frame(minWidth: 13, minHeight: 13)
+                        .background(Color.blue, in: Capsule())
+                        .offset(x: 1, y: -3)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Capsule())
         }
         .buttonStyle(MonoPressableButtonStyle())
+        .onHover { inside in
+            if inside { hoveredTab = tab } else if hoveredTab == tab { hoveredTab = nil }
+        }
         .keyboardShortcut(shortcutKey, modifiers: [.command])
         .help("\(tabTitle(tab)) (⌘\(String(shortcutKey.character)))")
         .accessibilityLabel(tabTitle(tab))
+        .accessibilityValue(badgeCount(for: tab) > 0 ? String(badgeCount(for: tab)) : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func tabTitle(_ tab: ShadeTab) -> String {
         switch tab {
+        case .home:          return "Home"
         case .controls:      return "Controls"
         case .calendar:      return "Calendar"
         case .shelf:         return "Shelf"
         case .notes:         return "Notes"
+        case .tasks:         return "Tasks"
         case .notifications: return "Inbox"
         }
     }
 
     private func tabSymbol(_ tab: ShadeTab) -> String {
         switch tab {
+        case .home:          return "square.grid.2x2.fill"
         case .controls:      return "slider.horizontal.3"
         case .calendar:      return "calendar"
         case .shelf:         return "tray.full.fill"
         case .notes:         return "note.text"
+        case .tasks:         return "checklist"
         case .notifications: return "bell.fill"
         }
     }

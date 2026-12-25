@@ -51,16 +51,18 @@ struct IslandWeather: Equatable {
     }
 }
 
-/// Location-gated weather. A forecast is requested only after the Shade card is opened. The
-/// request sends coordinates to Open-Meteo; it uses no account, API key, or analytics SDK.
+/// Only an explicit Load or Refresh action starts a request. Opening Home and receiving
+/// the initial authorization callback must never send coordinates.
 final class WeatherModule: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var weather: IslandWeather?
-    @Published private(set) var message = "Open to load your local forecast"
+    @Published private(set) var message = "Load with approximate location via Open-Meteo"
     @Published private(set) var isLoading = false
 
     private let locationManager = CLLocationManager()
     private var task: URLSessionDataTask?
     private var lastLocation: CLLocation?
+    private var awaitingPermission = false
+    private var requestID = UUID()
 
     override init() {
         super.init()
@@ -69,6 +71,7 @@ final class WeatherModule: NSObject, ObservableObject, CLLocationManagerDelegate
     }
 
     func refresh() {
+        guard AppSettings.shared.weatherEnabled, !isLoading else { return }
         guard CLLocationManager.locationServicesEnabled() else {
             message = "Location Services is turned off"
             return
@@ -84,6 +87,7 @@ final class WeatherModule: NSObject, ObservableObject, CLLocationManagerDelegate
             }
         case .notDetermined:
             message = "Allow location to show your forecast"
+            awaitingPermission = true
             locationManager.requestWhenInUseAuthorization()
         case .denied, .restricted:
             message = "Allow location in System Settings to load weather"
@@ -93,24 +97,38 @@ final class WeatherModule: NSObject, ObservableObject, CLLocationManagerDelegate
     }
 
     func stop() {
+        awaitingPermission = false
+        requestID = UUID()
         task?.cancel()
         task = nil
+        lastLocation = nil
+        weather = nil
         isLoading = false
+        message = "Load with approximate location via Open-Meteo"
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        if manager.authorizationStatus == .authorizedAlways {
-            refresh()
+        switch manager.authorizationStatus {
+        case .restricted, .denied:
+            stop()
+            message = "Allow location in System Settings to load weather"
+        case .authorizedAlways, .authorizedWhenInUse:
+            if awaitingPermission {
+                awaitingPermission = false
+                refresh()
+            }
+        default: break
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let location = locations.last else { return }
+        guard isLoading, task == nil, AppSettings.shared.weatherEnabled, let location = locations.last else { return }
         lastLocation = location
         fetch(for: location)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        guard isLoading, task == nil else { return }
         isLoading = false
         message = "Could not find your location"
     }
@@ -119,14 +137,16 @@ final class WeatherModule: NSObject, ObservableObject, CLLocationManagerDelegate
         var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         let locale = Locale(identifier: "en_US_POSIX")
         components.queryItems = [
-            URLQueryItem(name: "latitude", value: String(format: "%.4f", locale: locale, location.coordinate.latitude)),
-            URLQueryItem(name: "longitude", value: String(format: "%.4f", locale: locale, location.coordinate.longitude)),
+            URLQueryItem(name: "latitude", value: String(format: "%.2f", locale: locale, location.coordinate.latitude)),
+            URLQueryItem(name: "longitude", value: String(format: "%.2f", locale: locale, location.coordinate.longitude)),
             URLQueryItem(name: "current", value: "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m"),
             URLQueryItem(name: "hourly", value: "temperature_2m,precipitation_probability,weather_code"),
             URLQueryItem(name: "forecast_days", value: "2"),
             URLQueryItem(name: "timezone", value: "auto"),
         ]
         guard let url = components.url else { return }
+        let id = UUID()
+        requestID = id
         task?.cancel()
         isLoading = true
         message = "Loading forecast…"
@@ -138,12 +158,11 @@ final class WeatherModule: NSObject, ObservableObject, CLLocationManagerDelegate
                     throw URLError(.badServerResponse)
                 }
                 let decoded = try JSONDecoder().decode(OpenMeteoResponse.self, from: data)
-                let hours = zip(zip(decoded.hourly.time, decoded.hourly.temperature2m), decoded.hourly.weatherCode)
-                    .enumerated()
-                    .prefix(6)
-                    .map { pair in
-                        let index = pair.offset
-                        let ((time, temperature), code) = pair.element
+                let hours = Self.forecastIndices(times: decoded.hourly.time, current: decoded.current.time)
+                    .compactMap { index -> IslandWeather.Hour? in
+                        let time = decoded.hourly.time[index]
+                        guard let temperature = decoded.hourly.temperature2m[safe: index],
+                              let code = decoded.hourly.weatherCode[safe: index] else { return nil }
                         return IslandWeather.Hour(
                             id: "\(time)-\(index)", time: Self.hourLabel(time), temperature: temperature,
                             code: code, precipitationChance: decoded.hourly.precipitationProbability[safe: index] ?? 0
@@ -156,14 +175,22 @@ final class WeatherModule: NSObject, ObservableObject, CLLocationManagerDelegate
                 )
             }
             DispatchQueue.main.async {
+                guard self.requestID == id else { return }
+                self.task = nil
                 self.isLoading = false
                 switch result {
                 case .success(let weather): self.weather = weather; self.message = "Updated now"
-                case .failure: self.message = "Forecast unavailable — try again"
+                case .failure: self.weather = nil; self.message = "Forecast unavailable — try again"
                 }
             }
         }
         task?.resume()
+    }
+
+    /// Both arrays use the forecast location's ISO local time. Keep original indexes
+    /// for the parallel temperature, condition and precipitation fields.
+    static func forecastIndices(times: [String], current: String) -> [Int] {
+        Array(times.indices.filter { times[$0] >= current }.prefix(6))
     }
 
     private static func hourLabel(_ apiTime: String) -> String {
@@ -179,12 +206,14 @@ final class WeatherModule: NSObject, ObservableObject, CLLocationManagerDelegate
 
 private struct OpenMeteoResponse: Decodable {
     struct Current: Decodable {
+        let time: String
         let temperature2m: Double
         let apparentTemperature: Double
         let weatherCode: Int
         let isDay: Int
         let windSpeed10m: Double
         enum CodingKeys: String, CodingKey {
+            case time
             case temperature2m = "temperature_2m", apparentTemperature = "apparent_temperature"
             case weatherCode = "weather_code", isDay = "is_day", windSpeed10m = "wind_speed_10m"
         }
@@ -259,7 +288,6 @@ struct WeatherCard: View {
             }
         }
         .islandCard(padding: UI.cardPadding)
-        .onAppear { if module.weather == nil { module.refresh() } }
     }
 
     private func weatherDetail(_ label: String, _ value: String, symbol: String) -> some View {

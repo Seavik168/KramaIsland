@@ -346,7 +346,7 @@ struct IslandDropZonesView: View {
             state.setDragTargeted(false, on: displayID)
             guard !urls.isEmpty else { return }
             state.shelf.add(urls)
-            state.openShade(on: displayID)
+            state.openShade(on: displayID, tab: .shelf)
         }
         return true
     }

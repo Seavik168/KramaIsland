@@ -4,7 +4,7 @@
   <p><strong>A native, 120 fps Dynamic Island for macOS — media, volume, window tiling, notifications, clipboard &amp; launcher in one seamless obsidian surface.</strong></p>
 
   <p>
-    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.25-0A84FF?style=flat-square" alt="Version 1.6.25" /></a>
+    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.26-0A84FF?style=flat-square" alt="Version 1.6.26" /></a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/architecture-Apple%20Silicon-111827?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/Swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
@@ -21,13 +21,13 @@
     <a href="https://github.com/Seavik2142/KramaIsland/issues">Report an Issue</a>
   </p>
 
-  <p><sub>Created and maintained by <a href="https://github.com/Seavik2142"><strong>Mao Seavik</strong></a> · Pure Swift, SwiftUI &amp; AppKit · Zero third-party dependencies · 100% on-device</sub></p>
+  <p><sub>Created and maintained by <a href="https://github.com/Seavik2142"><strong>Mao Seavik</strong></a> · Pure Swift, SwiftUI &amp; AppKit · Zero third-party dependencies · No account required</sub></p>
 </div>
 
 <br />
 
 <div align="center">
-  <img src="docs/assets/shade.png" width="440" alt="KramaIsland Shade Preview" />
+  <img src="docs/assets/home-strip.png" width="940" alt="The Home strip with Now Playing, Focus Timer, System Monitor and Quick Notes" />
 </div>
 
 ---
@@ -39,6 +39,22 @@
 Built from scratch in **Swift, SwiftUI, AppKit, and CoreAudio** with zero external dependencies, KramaIsland uses a fixed-size transparent click-through `NSPanel` and GPU-composited spring physics so hover, volume, notifications, and workspace controls stay responsive at **120 fps** with minimal CPU impact.
 
 ---
+
+## Home, Widgets & Teleprompter
+
+Hover to preview Home. Click to keep it open and edit notes. Use **… ▸ Edit Widgets** in the floating dock or right-click the island. Drag rows or use their arrows to change the order. The plus and minus buttons add or remove widgets. Reset restores the four defaults and keeps your data.
+
+- **Now Playing** opens the current player and provides playback and seeking. **Focus Timer** remembers separate Focus and Break durations from 1 to 60 minutes. Drag the ruler, click a tick or use the stopwatch menu. The speaker toggles the timer chime.
+- **System Monitor** shows CPU use and an estimate of memory use. Hover over each chart for details. Readings stay in memory while Home is visible.
+- **Quick Notes** lets you type directly on Home, switch among three recent notes and format a selection with Markdown. Use the expand button to open the full list.
+- **Calendar** shows your next meeting. **Tasks** lets you check off items on Home. Open the Tasks tab to add, rename, reopen or delete items.
+- Add **Calendar**, **Tasks**, **File Shelf**, **Sound** or **Weather** from the editor. Removing a widget leaves the corresponding module available. Turn off a module in Settings to hide its widget while keeping its position.
+- To read a script near the camera, write it in the body of a Quick Note and choose **Prompt**. Play, pause, rewind, scrub or adjust the scroll speed from 0.5× to 2×. The prompter uses no microphone or camera.
+- Under **Settings ▸ General**, choose Home, Controls or Calendar as your opening view, or turn off hover previews. The **Strip** size shows four widgets across on wide displays. Select **Dynamic Island Size ▸ Compact** for a two-row layout.
+
+<img src="docs/assets/home.png" width="552" alt="Compact Home with two rows of widgets" />
+
+[Read the workspace UI and behavior audit](architecture/home-audit.md)
 
 ## Key Features
 
@@ -52,7 +68,7 @@ Built from scratch in **Swift, SwiftUI, AppKit, and CoreAudio** with zero extern
 
 ### Dynamic Island & Multi-Display
 - **Bezel-Matched Surface** — Measures the real physical notch from `NSScreen` with smooth concave top shoulders, balanced 34 pt live ears on notched MacBooks, and a unified compact Dynamic Island pill on non-notch and external monitors.
-- **Full Horizontal & Vertical Sizing** — Customize the open island width (`360–760 pt`), vertical height (`320–860 pt`), and compact bar extra width/height in **Settings ▸ General ▸ Dynamic Island Size** (with presets and real-time **Live Preview**), or drag the Shade's bottom-right corner grip directly.
+- **Full Horizontal & Vertical Sizing** — Customize the open island width (`360–920 pt`), vertical height (`220–860 pt`), and compact bar extra width/height in **Settings ▸ General ▸ Dynamic Island Size** (with presets and real-time **Live Preview**), or drag the Shade's bottom-right corner grip directly.
 - **120 fps Zero-Lag Hover** — Instant hover readout with clock, Mic/Camera/Focus/Awake indicators, battery badge, active timer, upcoming calendar meeting, and Now Playing.
 - **All Connected Displays & Auto Full-Screen Video Hiding** — Runs simultaneously on **All Displays** (built-in MacBook notch + external monitors), **Follow Cursor**, or any pinned monitor, and automatically hides per-display whenever you play full-screen videos (YouTube, Safari, Chrome, VLC, IINA, QuickTime).
 - **Zero-Lag AirDrop & File Shelf** — Drag any file, folder, or browser image toward the top-center of any display to magnetically open side-by-side **AirDrop | File Shelf** drop zones with pre-warmed native macOS AirDrop, instant O(1) drag-out, and an always-accessible Shade card.
@@ -89,8 +105,8 @@ For everyday scans, look at the camera and hold still briefly. **Require a mouth
 
 ### Privacy-First Architecture & Very High Security Guard
 - **100% On-Device Security Guard (`Very High` Level)** — Real-time `~/Downloads` and `~/Library/Caches` malware drop watchers, **Deep Hidden Files & Patched Apps Scanner** (dot-executables, macOS `chflags UF_HIDDEN` stealth items, cracked/dylib-injected apps, `CorePatch` leftovers, `/Library/PrivilegedHelperTools`, and Browser `NativeMessagingHosts`), native Apple `Security.framework` code-signature & fake Apple app detection (`Finder.app` / `com.apple.*` impersonators), Background Task Management (`sfltool dumpbtm`) and `LaunchAgents`/`LaunchDaemons` persistence guard, `setuid`-root privilege escalation detection, Chrome/Chromium remote-debugging port (`9222`) cookie-theft guard, active remote-control/RAT alerts (SSH, VNC, AnyDesk, TeamViewer, RustDesk), drag-to-notch **Scan File**, one-click **Stop Process** / **Move to Trash**, and a **10-point macOS Security Posture** dashboard in **Settings ▸ Security**.
-- **100% Local Processing** — No accounts, no analytics, no telemetry, no cloud backend.
-- **Privacy & Permissions Dashboard** — Split-sidebar macOS Settings with real-time permission health checks, Strict Offline Mode (disables daily GitHub release checks), notification preview redaction, clipboard auto-expiry, and one-click local data clear.
+- **Local storage** — Notes and tasks stay in Application Support on this Mac. Optional forecasts use Open-Meteo and update checks contact GitHub.
+- **Privacy & Permissions Dashboard** — Review macOS permissions, disable automatic update checks, hide notification previews, set clipboard expiry and confirm before clearing local data.
 
 ---
 
@@ -121,20 +137,20 @@ swift run
 For native Live Activities, build the app bundle with Xcode 27.3 or later. A bare `swift run` uses the in-app timer. The host still targets macOS 13, and only the WidgetKit extension requires macOS 27.3.
 
 ```bash
-scripts/make-dmg.sh 1.6.25 --app-only   # prints the signed app path under .build
+scripts/make-dmg.sh 1.6.26 --app-only   # prints the signed app path under .build
 ```
 
 To build a signed `.app` bundle and distributable `.dmg`:
 
 ```bash
 scripts/signing-identity.sh   # one-time setup: creates stable "KramaIsland Developer" cert
-scripts/make-dmg.sh 1.6.25    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
+scripts/make-dmg.sh 1.6.26    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
 ```
 
 To publish a new release so every user automatically receives an update alert:
 
 ```bash
-scripts/release.sh 1.6.25      # builds, signs, pushes, and publishes GitHub Release with DMG
+scripts/release.sh 1.6.26      # builds, signs, pushes, and publishes GitHub Release with DMG
 ```
 
 For a new version, use a Git signing key registered with the publishing account on GitHub. After merging each repository’s release commit, run the app repository’s `scripts/sign-release-tag.sh vX.Y.Z <merge-commit>` from that checkout. The helper accepts a tag once GitHub verifies its signature and target. Use `gh release create --verify-tag` when publishing manually.
@@ -152,6 +168,9 @@ For a new version, use a Git signing key registered with the publishing account 
 | Shortcut | Action |
 |---|---|
 | `⌥ Space` | Open / close the KramaIsland Launcher *(configurable)* |
+| `⌘ 0` / `1` / `2` / `3` | Home, Controls, Shelf or Notes while the island is open |
+| `⌘ 4` / `5` / `6` | Inbox, Calendar or Tasks while the island is open |
+| `⌃ ⌥ N` | Create a Quick Note |
 | `Vol Up` / `Vol Down` / `Mute` | Smooth Dynamic Island Volume HUD *(replaces macOS OSD)* |
 | `⌥ ⇧ Vol Up` / `Vol Down` | Fine 1/64-step volume precision |
 | `⌃ ⌥ ←` / `→` / `↑` / `↓` | Snap active window to Left / Right / Top / Bottom half |
@@ -184,13 +203,14 @@ For a new version, use a Git signing key registered with the publishing account 
 
 ## Permissions
 
-KramaIsland requests permissions strictly on demand and processes all data locally:
+Permissions depend on the modules you enable. **Protect private Shade content** covers Notes, Tasks, Clipboard and Inbox for the current visit. This is a display lock. Notes and tasks are local JSON files in `~/Library/Application Support/KramaIsland/`.
 
 | Permission | Required For | Notes |
 |---|---|---|
 | **System & App Protection Override** (Accessibility on earlier systems) | Window tiling, live banners, global shortcuts, volume and browser media keys | On 27.3, choosing individual apps allows targeted window control. If key interception is unavailable, the standard macOS volume popup remains available. |
 | **Full Disk Access** | Optional Notification Center history | On 27.3, select KramaIsland and choose the folder containing the notification database. Use **Settings ▸ Privacy ▸ Folder** to locate it. Live banners can work independently. |
 | **Calendar** | Next upcoming meeting & one-click Join links | Requested only when enabled |
+| **Location** | Local Weather | Load or Refresh sends coordinates rounded to two decimal places to Open-Meteo. Hovering alone makes no forecast request. |
 | **Camera** | Face Scan, Privacy Shield return checks, Away Auto-Lock and Camera Mirror | After permission is granted, enabled features can check the camera on wake or while idle. |
 | **Bluetooth** | AirPods & Bluetooth device connection + battery HUD | Deferred after launch |
 | **Automation** | Browser tab control, Music/Spotify/VLC & Dark Mode | Requested per app by macOS on first interaction |
@@ -245,7 +265,7 @@ echo '{"title":"Build Complete","subtitle":"main · 12s","symbol":"hammer.fill",
 |---|---|
 | `KRAMAISLAND_PREVIEW=volume\|shade\|expanded\|launcher\|banner\|activity\|settings` | Opens directly into that island state or Settings window |
 | `KRAMAISLAND_SETTINGS_TAB=general\|modules\|visibility\|permissions\|updates\|about` | Selects initial tab when previewing `settings` |
-| `KRAMAISLAND_DEMO=1` | Seeds clean sample media, notifications, calendar & clipboard data |
+| `KRAMAISLAND_DEMO=1` | Seeds sample media, notifications, calendar, notes, charts, tasks and clipboard data. Notes and tasks use a temporary directory. |
 | `KRAMAISLAND_QUIET=1` | Forces Quiet Mode for the current run |
 | `KRAMAISLAND_MEDIA_LOG=1` | Logs media stream discovery and selection to stderr |
 

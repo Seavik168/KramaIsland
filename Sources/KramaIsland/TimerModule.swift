@@ -6,6 +6,10 @@ final class TimerEngine: ObservableObject {
     @Published private(set) var remaining: TimeInterval = 0
     @Published private(set) var isRunning = false
 
+    @Published var chimeEnabled = UserDefaults.standard.object(forKey: "timerChimeEnabled") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(chimeEnabled, forKey: "timerChimeEnabled") }
+    }
+
     var onFinished: (() -> Void)?
     var onActivityChange: (_ newTimer: Bool) -> Void = { _ in }
     let presets = [5, 10, 15, 25, 45]
@@ -72,7 +76,7 @@ final class TimerEngine: ObservableObject {
         if left != remaining { remaining = left }
         if left <= 0 {
             reset()
-            Feedback.chime()
+            if chimeEnabled { Feedback.chime() }
             onFinished?()
         }
     }

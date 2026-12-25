@@ -28,7 +28,7 @@ if (( $# > 1 )) || [[ "${1:-}" == -* ]]; then
   echo "Usage: scripts/make-dmg.sh [version] [--app-only]" >&2
   exit 2
 fi
-VERSION="${1:-1.6.25}"
+VERSION="${1:-1.6.26}"
 BUILD="$(date +%Y%m%d%H%M)"
 APP="dist/KramaIsland.app"
 DMG_ROOT="dist/dmg-root"

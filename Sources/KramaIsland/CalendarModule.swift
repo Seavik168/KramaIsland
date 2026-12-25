@@ -496,7 +496,9 @@ struct CalendarWorkspace: View {
             }
             .font(.system(size: 9.5, weight: .semibold, design: .rounded))
             .monospacedDigit()
-            .frame(width: 43, alignment: .leading)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .frame(width: 54, alignment: .leading)
             RoundedRectangle(cornerRadius: 2)
                 .fill(event.color)
                 .frame(width: 2.5, height: 24)

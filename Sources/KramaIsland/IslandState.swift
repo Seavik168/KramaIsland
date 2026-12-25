@@ -20,10 +20,12 @@ struct NotificationGroup: Identifiable {
 
 /// Top-level sections inside the Horizontal Control Center Shade.
 enum ShadeTab: String, CaseIterable, Identifiable {
+    case home
     case controls
     case calendar
     case shelf
     case notes
+    case tasks
     case notifications
 
     var id: String { rawValue }
@@ -43,7 +45,13 @@ final class IslandState: ObservableObject {
     @Published var isShadeOpen = false {
         didSet {
             if isShadeOpen { pendingShadeDisplay = nil }
-            if oldValue && !isShadeOpen { faceScan.shadeDidClose() }
+            if oldValue && !isShadeOpen {
+                faceScan.shadeDidClose()
+                showMirror = false
+                editingWidgets = false
+                // An in-progress Face Scan must return to the tab that requested access.
+                if pendingShadeDisplay == nil { shadeTab = settings.openingTab }
+            }
             refreshLayout()
         }
     }
@@ -81,7 +89,15 @@ final class IslandState: ObservableObject {
     @Published private(set) var isQuiet = false { didSet { refreshLayout() } }
     @Published var showMirror = false
     @Published var showAllClipboard = false
-    @Published var shadeTab: ShadeTab = AppSettings.shared.calendarEnabled ? .calendar : .controls
+    @Published var shadeTab: ShadeTab = AppSettings.shared.openingTab {
+        didSet {
+            if oldValue == .controls && shadeTab != .controls { showMirror = false }
+            if shadeTab != .home { editingWidgets = false }
+            if shadeTab != .notes { newNoteRequested = false }
+        }
+    }
+    @Published var editingWidgets = false
+    private var newNoteRequested = false
     /// Kept true while the user is live-previewing Dynamic Island dimensions from Settings.
     @Published var isSizePreviewActive = false
     /// True while directly dragging the Shade's corner resize handle.
@@ -111,6 +127,7 @@ final class IslandState: ObservableObject {
     }
     /// Live rendered size of each display's black island surface (non-Published so hit-test updates never re-render).
     var renderedSurfaceSizes: [CGDirectDisplayID: CGSize] = [:]
+    var dockWidths: [CGDirectDisplayID: CGFloat] = [:]
     var onSurfaceSizeChanged: ((CGDirectDisplayID) -> Void)?
 
     func geometry(for displayID: CGDirectDisplayID) -> NotchGeometry {
@@ -179,6 +196,7 @@ final class IslandState: ObservableObject {
             l.mode = isAlertOwner ? .banner : (ears ? .compact : .collapsed)
         } else if isExpanded {
             l.mode = isInteractiveOwner ? .expanded : (ears ? .compact : .collapsed)
+            l.previewWidgets = isInteractiveOwner && settings.showWidgetsOnHover && !settings.visibleWidgets.isEmpty
         } else if isHelloVisible {
             l.mode = .hello
         } else if volumeHUDVisible {
@@ -205,7 +223,8 @@ final class IslandState: ObservableObject {
     let weather = WeatherModule()
     let clipboard = ClipboardHistory()
     let shelf = ShelfStore()
-    let notes = QuickNotesStore()
+    let notes: QuickNotesStore
+    let tasks: IslandTaskStore
     let status = SystemStatus()
     let launcher = LauncherEngine()
     let caffeine = Caffeine.shared
@@ -236,6 +255,11 @@ final class IslandState: ObservableObject {
     static let recentLifetime: TimeInterval = 600
 
     init() {
+        let demo = ProcessInfo.processInfo.environment["KRAMAISLAND_DEMO"] == "1"
+        let directory = demo ? FileManager.default.temporaryDirectory.appending(path: "KramaIslandDemo/\(UUID())")
+                             : URL.applicationSupportDirectory.appending(path: "KramaIsland")
+        notes = QuickNotesStore(directory: directory)
+        tasks = IslandTaskStore(file: directory.appending(path: "tasks.json"))
         Self.shared = self
         loadApps()
         bind()
@@ -384,6 +408,7 @@ final class IslandState: ObservableObject {
         }
         faceScan.onScanStateChanged = { [weak self] active in
             guard let self else { return }
+            if !active && !self.isShadeOpen { self.newNoteRequested = false }
             if !active || self.faceScan.activeReason != .unlockPrivacy {
                 self.pendingShadeDisplay = nil
             } else if self.isShadeOpen {
@@ -408,7 +433,7 @@ final class IslandState: ObservableObject {
                   self.activeDisplayID == display, self.managedDisplayIDs.contains(display),
                   !self.hiddenDisplayIDs.contains(display), !self.faceScan.isShieldActive,
                   self.isFaceScanVisible, !self.isLauncherOpen, !self.isSmartTilingVisible else { return false }
-            self.openShade(on: display)
+            self.openShade(on: display, tab: self.shadeTab)
             return self.isShadeOpen
         }
         bluetooth.onEvent = { [weak self] in self?.show($0, when: \.bluetoothEnabled) }
@@ -1150,7 +1175,7 @@ final class IslandState: ObservableObject {
 
     // MARK: - Shade
 
-    func toggleShade(on displayID: CGDirectDisplayID? = nil) {
+    func toggleShade(on displayID: CGDirectDisplayID? = nil, tab: ShadeTab? = nil) {
         if ProcessInfo.processInfo.environment["KRAMAISLAND_DEBUG"] != nil { NSLog("KramaIsland: toggleShade (was open: %d)", isShadeOpen ? 1 : 0) }
         Feedback.tap()
         let target = resolvedTargetDisplay(preferred: displayID)
@@ -1161,6 +1186,7 @@ final class IslandState: ObservableObject {
                 activeDisplayID = target
             } else {
                 activeDisplayID = target
+                if !isShadeOpen { shadeTab = tab ?? settings.openingTab }
                 isShadeOpen.toggle()
             }
             if isShadeOpen { banner = nil }
@@ -1169,27 +1195,34 @@ final class IslandState: ObservableObject {
 
     func openShade(on displayID: CGDirectDisplayID? = nil, tab: ShadeTab? = nil) {
         let target = resolvedTargetDisplay(preferred: displayID)
-        if let tab { shadeTab = tab }
-        if isShadeOpen, activeDisplayID == target { return }
-        toggleShade(on: target)
+        if isShadeOpen {
+            if let tab { shadeTab = tab }
+            if activeDisplayID == target { return }
+        }
+        toggleShade(on: target, tab: tab)
+    }
+
+    func editWidgets(on displayID: CGDirectDisplayID? = nil) {
+        openShade(on: displayID, tab: .home)
+        editingWidgets = true
     }
 
     func closeShade() {
         isSizePreviewActive = false
         withAnimation(Motion.quick) { isShadeOpen = false }
-        showMirror = false
-        shadeTab = settings.calendarEnabled ? .calendar : .controls
     }
 
-    /// Opens a new locally persisted note directly in the island. The note is created before the
-    /// Shade animates in so keyboard focus always lands in a stable editor.
+    /// Defer creating the note while the privacy gate is visible. Cancelling must leave no blank note.
     func createQuickNote(on displayID: CGDirectDisplayID? = nil) {
-        _ = notes.create()
-        shadeTab = .notes
-        let target = resolvedTargetDisplay(preferred: displayID)
-        if !isShadeOpen || activeDisplayID != target {
-            openShade(on: target, tab: .notes)
-        }
+        openShade(on: displayID, tab: .notes)
+        newNoteRequested = true
+        createPendingNoteIfUnlocked()
+    }
+
+    func createPendingNoteIfUnlocked() {
+        guard newNoteRequested, isShadeOpen, shadeTab == .notes, !isPrivateContentLocked else { return }
+        newNoteRequested = false
+        notes.create()
     }
 
     // MARK: - Launcher
@@ -1276,9 +1309,11 @@ final class IslandState: ObservableObject {
                 AirDropManager.shared.openAirDropWindow()
             },
             QuickAction(id: "mirror", title: "Camera Mirror", symbol: "camera.fill", keywords: ["camera", "mirror", "preview", "meeting"]) { [weak self] in
+                self?.openShade(tab: .controls)
                 self?.showMirror = true
-                self?.openShade()
             },
+            QuickAction(id: "tasks", title: "Open Tasks", symbol: "checklist", keywords: ["tasks", "checklist", "todo"]) { [weak self] in self?.openShade(tab: .tasks) },
+            QuickAction(id: "widgets", title: "Edit Home Widgets", symbol: "square.grid.2x2", keywords: ["home", "widgets", "customize"]) { [weak self] in self?.editWidgets() },
             QuickAction(id: "pomodoro", title: "Start 25 minute Pomodoro", symbol: "timer", keywords: ["pomodoro", "focus", "timer"]) { [weak self] in self?.timer.start(minutes: 25) },
             QuickAction(id: "quick.note", title: "New Quick Note", symbol: "note.text.badge.plus", keywords: ["note", "notes", "write", "scratch", "markdown"]) { [weak self] in self?.createQuickNote() },
             QuickAction(id: "quiet", title: "Toggle Quiet Mode", symbol: "bell.slash.fill", keywords: ["quiet", "silent", "mute", "dnd", "disturb", "hide"]) { [weak self] in self?.toggleQuiet() },
@@ -1363,6 +1398,13 @@ final class IslandState: ObservableObject {
         notificationProblem = nil
         hint = nil
         dismissed = []
+        tasks.add("Prepare meeting notes")
+        tasks.add("Review the new layout")
+        if ProcessInfo.processInfo.environment["KRAMAISLAND_DEMO"] == "1" {
+            notes.create(initialText: "Weekend ideas")
+            notes.create(initialText: "Reading list")
+            notes.create(initialText: "Design review\nFriday at 10\nBring the new mockups")
+        }
 
         let now = Date()
         func note(_ id: String, _ bundle: String, _ app: String, _ title: String, _ body: String,
@@ -1430,17 +1472,40 @@ final class IslandState: ObservableObject {
 
     private static func demoArtwork() -> NSImage {
         NSImage(size: NSSize(width: 300, height: 300), flipped: false) { rect in
+            // A miniature city at dusk, used only for the local sample track.
             NSGradient(colorsAndLocations:
-                (NSColor(calibratedRed: 0.98, green: 0.45, blue: 0.40, alpha: 1), 0),
-                (NSColor(calibratedRed: 0.62, green: 0.30, blue: 0.95, alpha: 1), 0.6),
-                (NSColor(calibratedRed: 0.15, green: 0.20, blue: 0.55, alpha: 1), 1))!
-                .draw(in: rect, angle: -55)
-            NSColor.white.withAlphaComponent(0.18).setFill()
-            NSBezierPath(ovalIn: rect.insetBy(dx: 70, dy: 70)).fill()
-            NSColor.white.withAlphaComponent(0.92).setFill()
-            NSBezierPath(ovalIn: rect.insetBy(dx: 118, dy: 118)).fill()
-            NSColor(calibratedRed: 0.62, green: 0.30, blue: 0.95, alpha: 1).setFill()
-            NSBezierPath(ovalIn: rect.insetBy(dx: 138, dy: 138)).fill()
+                (NSColor(calibratedRed: 0.99, green: 0.46, blue: 0.35, alpha: 1), 0),
+                (NSColor(calibratedRed: 0.65, green: 0.29, blue: 0.58, alpha: 1), 0.39),
+                (NSColor(calibratedRed: 0.26, green: 0.14, blue: 0.46, alpha: 1), 0.70),
+                (NSColor(calibratedRed: 0.10, green: 0.06, blue: 0.26, alpha: 1), 1))?
+                .draw(in: rect, angle: 90)
+            let moon = NSRect(x: 171, y: 166, width: 78, height: 78)
+            let glow = NSColor(calibratedRed: 1, green: 0.87, blue: 0.79, alpha: 1)
+            for i in stride(from: 30.0, through: 2.0, by: -2) {
+                glow.withAlphaComponent(0.018).setFill()
+                NSBezierPath(ovalIn: moon.insetBy(dx: -i, dy: -i)).fill()
+            }
+            glow.setFill()
+            NSBezierPath(ovalIn: moon).fill()
+            for i in 0..<30 {
+                let x = 9 + (i * 71) % 285
+                let y = 132 + (i * 37) % 169
+                NSColor.white.withAlphaComponent(i % 3 == 0 ? 0.68 : 0.35).setFill()
+                NSBezierPath(ovalIn: NSRect(x: x, y: y, width: 3, height: 3)).fill()
+            }
+            for i in 0..<18 {
+                NSColor(calibratedRed: 0.19, green: 0.08, blue: 0.34, alpha: 0.54).setFill()
+                NSRect(x: i * 17, y: 0, width: 17, height: 81 + (i * 23) % 60).fill()
+            }
+            for (i, h) in [92, 78, 133, 100, 75, 58, 80, 97, 75, 110].enumerated() {
+                NSColor(calibratedRed: 0.076, green: 0.04, blue: 0.17, alpha: 1).setFill()
+                NSRect(x: i * 30, y: 0, width: 31, height: h).fill()
+                if i == 2 || i == 7 { NSRect(x: i * 30 + 8, y: h, width: 3, height: 22).fill() }
+                glow.setFill()
+                for row in 0..<3 where (row + i) % 3 != 0 {
+                    NSRect(x: i * 30 + 6 + (row % 2) * 12, y: h - 16 - row * 14, width: 6, height: 7).fill()
+                }
+            }
             return true
         }
     }

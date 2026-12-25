@@ -547,7 +547,7 @@ struct FaceScanSettingsView: View {
             SettingRow(
                 symbol: "eye.slash.fill", tint: .teal,
                 title: "Protect private Shade content",
-                subtitle: "Unlock Clipboard and Notifications for this visit. Closing the Shade locks them again."
+                subtitle: "Unlock Notes, Tasks, Clipboard and Notifications for this visit. Closing the Shade locks them again."
             ) {
                 HStack(spacing: 8) {
                     if settings.faceScanPrivacyLock, engine.isPrivacyUnlocked {

@@ -39,18 +39,16 @@ final class QuickNotesStore: ObservableObject {
         return decoder
     }()
 
-    init(fileManager: FileManager = .default) {
-        let directory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("KramaIsland", isDirectory: true)
+    init(directory: URL = URL.applicationSupportDirectory.appending(path: "KramaIsland")) {
         fileURL = directory.appendingPathComponent("quick-notes.json", isDirectory: false)
 
         do {
-            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let data = try Data(contentsOf: fileURL)
             notes = try decoder.decode([QuickNote].self, from: data)
                 .sorted { $0.modifiedAt > $1.modifiedAt }
             selectedID = notes.first?.id
-        } catch CocoaError.fileNoSuchFile {
+        } catch CocoaError.fileReadNoSuchFile {
             // A clean first launch is not an error.
         } catch {
             NSLog("KramaIsland: could not load quick notes: %@", error.localizedDescription)
@@ -124,14 +122,20 @@ struct QuickNotesWorkspace: View {
     let isHorizontal: Bool
     @FocusState private var editorFocused: Bool
     @State private var isPreviewingMarkdown = false
+    @State private var showingPrompter = false
 
     private var selected: QuickNote? { store.selected }
 
     var body: some View {
         Group {
-            if isHorizontal {
+            if showingPrompter, let selected {
+                NotePrompter(script: selected.body) {
+                    showingPrompter = false
+                    editorFocused = true
+                }
+            } else if isHorizontal {
                 HStack(alignment: .top, spacing: UI.columnGap) {
-                    noteList.frame(width: 142)
+                    noteList.frame(width: 194)
                     editor.frame(maxWidth: .infinity, minHeight: 184, alignment: .topLeading)
                 }
             } else {
@@ -143,6 +147,7 @@ struct QuickNotesWorkspace: View {
         }
         .onAppear { editorFocused = selected != nil }
         .onChange(of: store.selectedID) { _ in
+            showingPrompter = false
             isPreviewingMarkdown = false
             editorFocused = true
         }
@@ -151,7 +156,7 @@ struct QuickNotesWorkspace: View {
     private var noteList: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
-                Eyebrow(symbol: "note.text", "Quick Notes", count: store.notes.isEmpty ? nil : store.notes.count)
+                Eyebrow(symbol: "note.text", "All notes", count: store.notes.isEmpty ? nil : store.notes.count)
                 Spacer(minLength: 0)
                 IconButton(symbol: "plus", size: 22, help: "New note (⌃⌥N)") {
                     store.create()
@@ -215,6 +220,12 @@ struct QuickNotesWorkspace: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(UI.primaryText)
+                    PillButton(title: "Prompt", symbol: "text.line.first.and.arrowtriangle.forward",
+                               small: true, help: "Read this note in the teleprompter") {
+                        editorFocused = false
+                        showingPrompter = true
+                    }
+                    .disabled(note.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button {
                         withAnimation(Motion.quick) { isPreviewingMarkdown.toggle() }
                         editorFocused = false
@@ -238,7 +249,7 @@ struct QuickNotesWorkspace: View {
                 Group {
                     if isPreviewingMarkdown {
                         ScrollView {
-                            Text(markdownPreview(note.body))
+                            Text(Self.markdownPreview(note.body))
                                 .font(.system(size: 11))
                                 .foregroundStyle(UI.primaryText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -291,8 +302,8 @@ struct QuickNotesWorkspace: View {
         }
     }
 
-    private func markdownPreview(_ source: String) -> AttributedString {
-        (try? AttributedString(markdown: source, options: .init(interpretedSyntax: .full)))
+    static func markdownPreview(_ source: String, inline: Bool = false) -> AttributedString {
+        (try? AttributedString(markdown: source, options: .init(interpretedSyntax: inline ? .inlineOnlyPreservingWhitespace : .full)))
             ?? AttributedString(source)
     }
 }

@@ -24,6 +24,7 @@ enum IslandMode: Equatable {
 struct IslandLayout: Equatable {
     var mode: IslandMode = .collapsed
     var showsMedia = false     // expanded content includes the Now Playing card
+    var previewWidgets = false
     var isBatteryAlert = false
     var showsFooter = false    // expanded content includes the recent-notification / hint line
     var compactEars = false    // compact state has something to show beside the notch
@@ -37,7 +38,17 @@ struct IslandLayout: Equatable {
 
     static let earWidth: CGFloat = 34
     static let nonNotchCompactWidth: CGFloat = 236
-    static let defaultShadeWidth: CGFloat = 532
+    static let defaultShadeWidth: CGFloat = 920
+    static let dockHeight: CGFloat = 34
+    static let dockGap: CGFloat = 7
+    var hasDock: Bool { mode == .shade || (mode == .expanded && previewWidgets) }
+    var dockInset: CGFloat { hasDock ? Self.dockHeight + Self.dockGap : 0 }
+
+    /// Let clicks beside the detached dock pass through to the desktop.
+    func hitWidth(_ width: CGFloat, height: CGFloat, distanceFromTop: CGFloat, dockWidth: CGFloat? = nil) -> CGFloat {
+        guard hasDock, height > dockInset, distanceFromTop > height - dockInset else { return width }
+        return min(width, dockWidth ?? 310)
+    }
     static let defaultShadeHeight: CGFloat = 244
     static let launcherWidth: CGFloat = 540
 
@@ -133,6 +144,7 @@ struct IslandLayout: Equatable {
         case .banner:
             return min(maxScreenBody, max(w + 128, 332))
         case .expanded:
+            if previewWidgets { return targetOpen }
             return min(maxScreenBody, showsMedia ? 412 : 368)
         case .smartTiling:
             return min(maxScreenBody, smartTilingWidth)
