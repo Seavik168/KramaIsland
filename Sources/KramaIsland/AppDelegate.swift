@@ -297,10 +297,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         state.timer.tick()
         state.syncTimerActivity()
+        state.syncDownloadActivity()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let activity = state.timerLiveActivity else { return .terminateNow }
+        let timerActivity = state.timerLiveActivity
+        let downloadActivity = state.downloadLiveActivity
+        guard timerActivity != nil || downloadActivity != nil else { return .terminateNow }
         // Never let an unresponsive system service block logout.
         var waiting = true
         let complete: @MainActor () -> Void = {
@@ -309,7 +312,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         Task { @MainActor in
-            await activity.finish()
+            await timerActivity?.finish()
+            await downloadActivity?.finish()
             complete()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { complete() }

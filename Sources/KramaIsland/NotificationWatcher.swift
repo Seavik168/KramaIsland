@@ -55,6 +55,7 @@ struct NotchNotification: Identifiable, Equatable {
     let category: Category
     let otpCode: String?
     let actionURL: URL?
+    let isFromiPhone: Bool
 
     init(
         id: String,
@@ -67,7 +68,8 @@ struct NotchNotification: Identifiable, Equatable {
         threadID: String? = nil,
         category: Category? = nil,
         otpCode: String? = nil,
-        actionURL: URL? = nil
+        actionURL: URL? = nil,
+        isFromiPhone: Bool? = nil
     ) {
         self.id = id
         self.bundleID = bundleID
@@ -80,9 +82,15 @@ struct NotchNotification: Identifiable, Equatable {
         self.category = category ?? Self.classify(bundleID: bundleID, appName: appName, title: title, body: body)
         self.otpCode = otpCode ?? Self.extractOTP(from: [title, subtitle, body].joined(separator: " "))
         self.actionURL = actionURL ?? Self.extractURL(from: [subtitle, body, title].joined(separator: " "))
+        self.isFromiPhone = isFromiPhone ?? Self.detectiPhoneOrigin(bundleID: bundleID, appName: appName, subtitle: subtitle)
     }
 
-    var icon: NSImage { AppIconCache.icon(for: bundleID, appName: appName) }
+    var icon: NSImage {
+        if isFromiPhone, AppIconCache.url(for: bundleID) == nil, let mirrorURL = AppIconCache.iPhoneMirroringAppURL {
+            return NSWorkspace.shared.icon(forFile: mirrorURL.path)
+        }
+        return AppIconCache.icon(for: bundleID, appName: appName)
+    }
 
     var headline: String {
         if !title.isEmpty { return title }
@@ -90,7 +98,8 @@ struct NotchNotification: Identifiable, Equatable {
         return appName
     }
 
-    /// Clean caption for eyebrow (e.g. "YouTube · Chrome" for browser web push, or app name).
+    /// Clean caption for eyebrow (e.g. "YouTube · Chrome" for browser web push, "WhatsApp · iPhone"
+    /// for iPhone Mirroring continuity alerts, or app name).
     var sourceLabel: String {
         let b = bundleID.lowercased()
         let isBrowser = b.contains("chrome") || b.contains("safari") || b.contains("brave")
@@ -104,7 +113,32 @@ struct NotchNotification: Identifiable, Equatable {
                 .split(separator: "/").first.map(String.init) ?? subtitle
             return "\(cleanHost) · \(appName)"
         }
+        if isFromiPhone, !appName.localizedCaseInsensitiveContains("iphone") {
+            return "\(appName) · iPhone"
+        }
         return appName
+    }
+
+    static func detectiPhoneOrigin(
+        bundleID: String,
+        appName: String,
+        subtitle: String = "",
+        sourceHint: String? = nil,
+        isRemotePlist: Bool = false
+    ) -> Bool {
+        if isRemotePlist { return true }
+        let bid = bundleID.lowercased()
+        if bid.contains("screencontinuity") || bid.contains("sharingd.continuity")
+            || bid.contains("continuity.remote") || bid.hasPrefix("remote:") {
+            return true
+        }
+        if appName.localizedCaseInsensitiveContains("iphone mirroring") { return true }
+        if subtitle.localizedCaseInsensitiveContains("from iphone") { return true }
+        if let hint = sourceHint?.lowercased(),
+           hint.contains("iphone") || hint.contains("continuity") || hint.contains("ios") {
+            return true
+        }
+        return false
     }
 
     /// True when the extracted URL looks like a video meeting link.
@@ -124,7 +158,7 @@ struct NotchNotification: Identifiable, Equatable {
     }
 
     static func == (a: NotchNotification, b: NotchNotification) -> Bool {
-        a.id == b.id && a.title == b.title && a.body == b.body
+        a.id == b.id && a.title == b.title && a.body == b.body && a.isFromiPhone == b.isFromiPhone
     }
 
     // MARK: - Smart Classification, OTP & Link Extraction
@@ -236,8 +270,21 @@ enum AppIconCache {
         "com.apple.passbook": "Wallet",
         "com.apple.findmy": "Find My",
         "com.apple.home": "Home",
+        "com.apple.screencontinuity": "iPhone Mirroring",
+        "com.apple.screencontinuityshell": "iPhone Mirroring",
+        "_system_center_:com.apple.sharingd.continuity": "Continuity",
         "_system_center_": "macOS",
     ]
+
+    static let iPhoneMirroringBundleID = "com.apple.ScreenContinuity"
+
+    static var iPhoneMirroringAppURL: URL? {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: iPhoneMirroringBundleID) {
+            return url
+        }
+        let fallback = URL(fileURLWithPath: "/System/Applications/iPhone Mirroring.app")
+        return FileManager.default.fileExists(atPath: fallback.path) ? fallback : nil
+    }
 
     static func fileIcon(for path: String) -> NSImage {
         lock.lock(); defer { lock.unlock() }
@@ -765,15 +812,31 @@ final class NotificationWatcher: ObservableObject {
         // Skip our own test notifications from looping if ever posted externally.
         if bundleID == Bundle.main.bundleIdentifier { return nil }
 
+        let remoteFlag = (plist["rem"] as? Bool == true)
+            || (plist["remote"] as? Bool == true)
+            || (plist["isRemote"] as? Bool == true)
+            || ((plist["src"] as? String)?.lowercased().contains("iphone") == true)
+            || ((req["orig"] as? String)?.lowercased().contains("iphone") == true)
+        let sourceHint = (plist["src"] as? String) ?? (req["src"] as? String) ?? (req["orig"] as? String)
+        let resolvedName = AppIconCache.name(for: bundleID)
+        let fromiPhone = NotchNotification.detectiPhoneOrigin(
+            bundleID: bundleID,
+            appName: resolvedName,
+            subtitle: subtitle,
+            sourceHint: sourceHint,
+            isRemotePlist: remoteFlag
+        )
+
         return NotchNotification(
             id: uuid,
             bundleID: bundleID,
-            appName: AppIconCache.name(for: bundleID),
+            appName: resolvedName,
             title: title,
             subtitle: subtitle,
             body: body,
             date: Date(timeIntervalSinceReferenceDate: delivered),
-            threadID: threadID?.isEmpty == true ? nil : threadID
+            threadID: threadID?.isEmpty == true ? nil : threadID,
+            isFromiPhone: fromiPhone
         )
     }
 }
@@ -1175,10 +1238,14 @@ private final class LiveBannerObserver {
         }
 
         walk(root, depth: 0)
-        // Drop short timestamp pills like "now", "1m ago", "2m"
+        let sawiPhoneMarker = bannerDesc.localizedCaseInsensitiveContains("from iphone")
+            || bannerDesc.localizedCaseInsensitiveContains("iphone mirroring")
+            || texts.contains { $0.localizedCaseInsensitiveContains("from iphone") || $0.localizedCaseInsensitiveContains("iphone mirroring") }
+        // Drop short timestamp pills like "now", "1m ago", "2m" and iPhone Mirroring chrome suffixes
         texts.removeAll { text in
             let l = text.lowercased()
             return l == "now" || l.hasSuffix("m ago") || l.hasSuffix("h ago") || l.hasSuffix("s ago")
+                || l == "from iphone" || l == "iphone"
         }
         guard !texts.isEmpty else { return nil }
 
@@ -1205,7 +1272,7 @@ private final class LiveBannerObserver {
             }
         }
 
-        if appName.isEmpty { appName = "Notification" }
+        if appName.isEmpty { appName = sawiPhoneMarker ? "iPhone Mirroring" : "Notification" }
         guard !remaining.isEmpty else { return nil }
 
         let title = remaining[0]
@@ -1225,14 +1292,22 @@ private final class LiveBannerObserver {
         let bundleID = AppIconCache.resolveBundleID(forAppName: appName)
         if bundleID == Bundle.main.bundleIdentifier { return nil }
 
+        let resolvedName = AppIconCache.name(for: bundleID) == bundleID ? appName : AppIconCache.name(for: bundleID)
+        let fromiPhone = sawiPhoneMarker || NotchNotification.detectiPhoneOrigin(
+            bundleID: bundleID,
+            appName: resolvedName,
+            subtitle: subtitle
+        )
+
         return NotchNotification(
             id: "live.\(UUID().uuidString)",
             bundleID: bundleID,
-            appName: AppIconCache.name(for: bundleID) == bundleID ? appName : AppIconCache.name(for: bundleID),
+            appName: resolvedName,
             title: title,
             subtitle: subtitle,
             body: body,
-            date: Date()
+            date: Date(),
+            isFromiPhone: fromiPhone
         )
     }
 

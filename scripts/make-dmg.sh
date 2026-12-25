@@ -28,7 +28,7 @@ if (( $# > 1 )) || [[ "${1:-}" == -* ]]; then
   echo "Usage: scripts/make-dmg.sh [version] [--app-only]" >&2
   exit 2
 fi
-VERSION="${1:-1.6.24}"
+VERSION="${1:-1.6.25}"
 BUILD="$(date +%Y%m%d%H%M)"
 APP="dist/KramaIsland.app"
 DMG_ROOT="dist/dmg-root"
@@ -69,13 +69,78 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 WIDGET="$APP/Contents/PlugIns/KramaTimerWidget.appex"
 autoload -Uz is-at-least
 if is-at-least 27.3 "$SDK_VERSION"; then
-  echo "▸ building Timer Live Activity"
-  mkdir -p "$WIDGET/Contents/MacOS"
+  ARCH="$(uname -m)"
+  SDK_ROOT="$(xcrun --sdk macosx --show-sdk-path)"
+  DEV_DIR="$(xcode-select -p)"
+  TOOLCHAIN="$DEV_DIR/Toolchains/XcodeDefault.xctoolchain"
+  XCODE_BUILD="$(xcodebuild -version 2>/dev/null | awk '/Build version/ {print $3}' || echo 27C47)"
+  META_TMP="$(mktemp -d)"
+  trap 'rm -rf "$META_TMP"' EXIT
+
+  echo "▸ building Live Activities widget extension (Timer & Downloads)"
+  mkdir -p "$WIDGET/Contents/MacOS" "$WIDGET/Contents/Resources"
   sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" Resources/KramaTimerWidget-Info.plist > "$WIDGET/Contents/Info.plist"
-  xcrun --sdk macosx swiftc -target "$(uname -m)-apple-macosx27.3" -O \
+
+  HOST_CONST_LIST="$META_TMP/host-const.txt"
+  find .build -path "*/Release/KramaIsland-p.build/Objects-normal/${ARCH}/*.swiftconstvalues" > "$HOST_CONST_LIST"
+  CONST_PROTOCOLS="$(find .build -path "*/Release/KramaIsland-p.build/Objects-normal/${ARCH}/*_const_extract_protocols.json" | head -n 1)"
+
+  WIDGET_CONST_FLAGS=()
+  if [[ -n "$CONST_PROTOCOLS" ]]; then
+    WIDGET_CONST_FLAGS=(-Xfrontend -const-gather-protocols-file -Xfrontend "$CONST_PROTOCOLS" -Xfrontend -emit-const-values-path -Xfrontend "$META_TMP/widget.swiftconstvalues")
+  fi
+  xcrun --sdk macosx swiftc -target "${ARCH}-apple-macosx27.3" -O -whole-module-optimization \
     -application-extension -parse-as-library -module-name KramaTimerWidget \
+    "${WIDGET_CONST_FLAGS[@]}" \
     Sources/KramaIsland/TimerActivityAttributes.swift Sources/KramaTimerWidget/KramaTimerWidget.swift \
     -o "$WIDGET/Contents/MacOS/KramaTimerWidget"
+
+  META_PROC="$TOOLCHAIN/usr/bin/appintentsmetadataprocessor"
+  SKILLS_PROC="$TOOLCHAIN/usr/bin/appintentsskillsprocessor"
+  if [[ -x "$META_PROC" && -s "$HOST_CONST_LIST" ]]; then
+    echo "▸ extracting AppIntents metadata & Siri AI App Skills"
+    ls Sources/KramaIsland/*.swift > "$META_TMP/host-sources.txt"
+    "$META_PROC" \
+      --output "$APP/Contents/Resources" \
+      --toolchain-dir "$TOOLCHAIN" \
+      --module-name KramaIsland \
+      --sdk-root "$SDK_ROOT" \
+      --xcode-version "$XCODE_BUILD" \
+      --platform-family macOS \
+      --deployment-target "$MIN_VERSION" \
+      --target-triple "${ARCH}-apple-macos${MIN_VERSION}" \
+      --source-file-list "$META_TMP/host-sources.txt" \
+      --swift-const-vals-list "$HOST_CONST_LIST" \
+      --deployment-aware-processing \
+      --no-app-shortcuts-localization \
+      --force >/dev/null
+
+    if [[ -s "$META_TMP/widget.swiftconstvalues" ]]; then
+      printf '%s\n' Sources/KramaIsland/TimerActivityAttributes.swift Sources/KramaTimerWidget/KramaTimerWidget.swift > "$META_TMP/widget-sources.txt"
+      printf '%s\n' "$META_TMP/widget.swiftconstvalues" > "$META_TMP/widget-const.txt"
+      "$META_PROC" \
+        --output "$WIDGET/Contents/Resources" \
+        --toolchain-dir "$TOOLCHAIN" \
+        --module-name KramaTimerWidget \
+        --sdk-root "$SDK_ROOT" \
+        --xcode-version "$XCODE_BUILD" \
+        --platform-family macOS \
+        --deployment-target 27.3 \
+        --target-triple "${ARCH}-apple-macosx27.3" \
+        --source-file-list "$META_TMP/widget-sources.txt" \
+        --swift-const-vals-list "$META_TMP/widget-const.txt" \
+        --deployment-aware-processing \
+        --no-app-shortcuts-localization \
+        --force >/dev/null
+    fi
+
+    if [[ -x "$SKILLS_PROC" && -d Resources/KramaIsland.skillsbundle ]]; then
+      "$SKILLS_PROC" \
+        --skillsbundle Resources/KramaIsland.skillsbundle \
+        --metadata-file "$APP/Contents/Resources/Metadata.appintents/extract.actionsdata" \
+        --output "$APP/Contents/Resources/Metadata.appintents" >/dev/null
+    fi
+  fi
 else
   plutil -remove NSSupportsLiveActivities "$APP/Contents/Info.plist"
   echo "  macOS 27.3 SDK unavailable, building with the in-app timer only"
