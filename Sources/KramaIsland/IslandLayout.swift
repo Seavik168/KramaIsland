@@ -107,7 +107,7 @@ struct IslandLayout: Equatable {
         case .hello: return 30
         case .volume: return 20
         case .activity: return 18
-        case .banner: return 18
+        case .banner: return 22
         case .securityAlert: return 20
         case .smartTiling: return 22
         default: return 22
@@ -145,7 +145,7 @@ struct IslandLayout: Equatable {
         case .securityAlert:
             return min(maxScreenBody, max(w + 236, 444))
         case .banner:
-            return min(maxScreenBody, max(w + 128, 332))
+            return min(maxScreenBody, max(w + 172, 376))
         case .expanded:
             if previewWidgets { return targetOpen }
             return min(maxScreenBody, showsMedia ? 412 : 368)

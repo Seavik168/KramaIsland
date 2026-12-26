@@ -178,6 +178,30 @@ final class RenderReviewTests: XCTestCase {
         try capture("messages-small")
         XCTAssertEqual(state.visibleRecent.filter { $0.category == .message }.count, 2)
         XCTAssertTrue(state.visibleRecent.allSatisfy { $0.id.hasPrefix("demo.") })
+        set(544)
+        state.openShade(tab: .notifications)
+        state.objectWillChange.send()
+        try capture("inbox")
+        set(544, translucent: false)
+        state.objectWillChange.send()
+        try capture("inbox-normal")
+        set(544, translucent: true)
+        state.closeShade()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+        state.presentBannerOnly(NotchNotification(
+            id: "demo.banner.otp",
+            bundleID: "com.apple.MobileSMS",
+            appName: "Messages",
+            title: "Apple ID Verification",
+            subtitle: "",
+            body: "Your sign-in verification code is 482910. Never share this code.",
+            date: Date()
+        ))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        try capture("notification-banner")
+        state.dismissBanner()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        set(360)
         state.openShade(tab: .agents)
         try capture("agents-small")
         set(1024, [.shortcuts, .clipboard, .messages, .mirror], dock: "labels")
