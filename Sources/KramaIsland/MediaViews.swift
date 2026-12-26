@@ -78,11 +78,12 @@ enum ArtworkPalette {
 
 /// Four bars that bounce while playing, like the Dynamic Island's.
 struct LevelMeter: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let playing: Bool
     var tint: Color = .white
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing || reduceMotion)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             HStack(alignment: .center, spacing: 2) {
                 ForEach(0..<4, id: \.self) { i in

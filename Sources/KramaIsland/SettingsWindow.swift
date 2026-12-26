@@ -457,17 +457,28 @@ struct SettingsView: View {
             SettingRow(symbol: "square.grid.2x2.fill", tint: .blue, title: "Open island to",
                        subtitle: "Right-click the island to arrange Home widgets") {
                 Picker("Open island to", selection: $settings.shadeStartTab) {
-                    Text("Home").tag("home")
-                    Text("Controls").tag("controls")
-                    Text("Calendar").tag("calendar").disabled(!settings.calendarEnabled)
+                    ForEach(settings.availableTabs) { tab in Text(tab.title).tag(tab.rawValue) }
                 }
                 .labelsHidden()
                 .frame(width: 124)
             }
             SettingDivider()
+            SettingToggleRow(symbol: "rectangle.bottomthird.inset.filled", tint: .indigo, title: "Compact dock",
+                             subtitle: "Fit each panel to its contents. Find more tools under the ellipsis.",
+                             isOn: $settings.compactDock)
+            SettingDivider()
+            SettingToggleRow(symbol: "hand.draw", tint: .blue, title: "Swipe gestures",
+                             subtitle: "Swipe sideways to switch dock tabs, skip tracks on the closed player or dismiss a banner.",
+                             isOn: $settings.workspaceSwipes)
+            SettingDivider()
+            SettingToggleRow(symbol: "cursorarrow.click", tint: .teal, title: "Open on hover",
+                             subtitle: "Turn off to open the island only when you click",
+                             isOn: $settings.openOnHover)
+            SettingDivider()
             SettingToggleRow(symbol: "cursorarrow", tint: .teal, title: "Show widgets on hover",
                              subtitle: "Preview Home without switching apps",
                              isOn: $settings.showWidgetsOnHover)
+                .disabled(!settings.openOnHover)
             SettingDivider()
             SettingToggleRow(
                 symbol: "snowflake", tint: ChristmasPalette.silver,
@@ -526,6 +537,7 @@ struct SettingsView: View {
                         .frame(width: 50, alignment: .trailing)
                 }
             }
+            .disabled(!settings.openOnHover)
             SettingDivider()
             SettingToggleRow(
                 symbol: "rectangle.on.rectangle.angled", tint: .secondary,
@@ -1534,7 +1546,7 @@ struct SettingsView: View {
                         let alert = NSAlert()
                         alert.alertStyle = .warning
                         alert.messageText = "Delete notes, tasks and history?"
-                        alert.informativeText = "This permanently clears all Quick Notes, tasks, clipboard history, alerts and launcher recents. Files on the Shelf stay on disk."
+                        alert.informativeText = "This clears Quick Notes, tasks, clipboard history, alerts, agent activity, launcher recents and pinned Shelf references. Files on the Shelf stay on disk."
                         alert.addButton(withTitle: "Cancel")
                         alert.addButton(withTitle: "Delete Data").hasDestructiveAction = true
                         guard alert.runModal() == .alertSecondButtonReturn else { return }
@@ -1768,7 +1780,7 @@ struct SettingsView: View {
                                 label: "Width",
                                 valueText: "\(Int(w)) pt",
                                 binding: sizeBinding(\.width),
-                                range: 360...920,
+                                range: 360...Double(IslandLayout.defaultShadeWidth),
                                 step: 4
                             )
                             compactSizeSlider(

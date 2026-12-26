@@ -2,6 +2,14 @@ import SwiftUI
 
 /// Countdown / Pomodoro timer with a ring.
 final class TimerEngine: ObservableObject {
+    @Published var stopwatch = IslandStopwatch()
+    @Published var showStopwatch = false
+
+    func openStopwatch() {
+        if stopwatch == IslandStopwatch() { stopwatch.toggle(at: ProcessInfo.processInfo.systemUptime) }
+        showStopwatch = true
+    }
+
     @Published private(set) var total: TimeInterval = 0
     @Published private(set) var remaining: TimeInterval = 0
     @Published private(set) var isRunning = false
@@ -30,6 +38,7 @@ final class TimerEngine: ObservableObject {
 
     func start(minutes: Int, alreadyElapsed: TimeInterval = 0) {
         guard minutes > 0 else { return }
+        showStopwatch = false
         ticker?.invalidate()
         total = TimeInterval(minutes) * 60
         remaining = max(1, total - alreadyElapsed)

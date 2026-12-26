@@ -48,6 +48,51 @@ final class NotchPanel: NSPanel {
         contentView = hosting
     }
 
+    private var swipe = WorkspaceSwipe()
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel, event.hasPreciseScrollingDeltas, state.settings.workspaceSwipes,
+           event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+            let layout = state.layout(for: displayID)
+            let height = state.renderedSurfaceSize(for: displayID).height
+            let top = frame.height - event.locationInWindow.y
+            let onDock = layout.hasDock && top >= height - layout.dockInset && top <= height
+            let onPlayer = layout.mode == .compact && state.media != nil
+            let onBanner = layout.mode == .banner
+            if !onDock && !onPlayer && !onBanner {
+                swipe = WorkspaceSwipe()
+            } else if let step = swipe.update(x: event.scrollingDeltaX, y: event.scrollingDeltaY,
+                                              phase: event.phase, momentum: event.momentumPhase) {
+                if onBanner {
+                    state.dismissBanner()
+                } else if onPlayer {
+                    if step > 0 { state.mediaController.next() } else { state.mediaController.previous() }
+                } else {
+                    let current = layout.mode == .expanded ? ShadeTab.home : state.shadeTab
+                    let tabs = ShadeTab.dockTabs(available: state.settings.availableTabs,
+                                                 compact: state.settings.compactDock, selected: current)
+                    if let next = current.neighbor(step: step, in: tabs) {
+                        state.openShade(on: displayID, tab: next)
+                    }
+                }
+                return
+            }
+        }
+        super.sendEvent(event)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if state.layout(for: displayID).mode == .shade,
+           event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
+           let key = event.charactersIgnoringModifiers?.first,
+           let tab = state.settings.availableTabs.first(where: { $0.shortcut == key }) {
+            state.editingWidgets = false
+            state.openShade(on: displayID, tab: tab)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
@@ -531,7 +576,8 @@ final class NotchPanelManager {
         let pt = NSEvent.mouseLocation
 
         // Fast nanosecond early-exit for normal mouse moves outside the top strip of every screen.
-        if !dragging && !state.layout.isOpen && !state.isSmartTilingVisible && hoveredDisplayID == nil && dragApproachDisplayID == nil {
+        if !dragging && !state.layout.isOpen && !state.isSmartTilingVisible &&
+            hoveredDisplayID == nil && state.mediaHover == nil && dragApproachDisplayID == nil {
             let mode = state.layout.mode
             if mode != .volume && mode != .banner && mode != .securityAlert && AppSettings.shared.displayPreference != "cursor" {
                 let nearAnyTop = panels.values.contains { panel in
@@ -647,6 +693,22 @@ final class NotchPanelManager {
             return
         }
 
+        // Let the two media controls work without the Home hover timer racing the click.
+        if !dragging, state.media != nil, let id = hitDisplayID, let panel = panels[id] {
+            let layout = state.layout(for: id)
+            let x = pt.x - panel.geometry.islandFrame.midX
+            let edge = layout.bodyWidth(panel.geometry) / 2
+            let ear = panel.geometry.hasNotch ? layout.effectiveEarWidth(panel.geometry) : 34
+            if layout.mode == .compact, abs(x) >= edge - ear, abs(x) <= edge + 2 {
+                if hoveredDisplayID != nil {
+                    state.setHovering(false, on: hoveredDisplayID)
+                    hoveredDisplayID = nil
+                }
+                state.setMediaHover(x < 0 ? .artwork : .playback, on: id)
+                return
+            }
+        }
+        state.setMediaHover(nil)
         if hitDisplayID != hoveredDisplayID {
             let previous = hoveredDisplayID
             hoveredDisplayID = hitDisplayID

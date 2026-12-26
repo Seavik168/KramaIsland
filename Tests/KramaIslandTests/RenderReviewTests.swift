@@ -18,21 +18,26 @@ final class RenderReviewTests: XCTestCase {
         let original = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
         defer { defaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
 
-        func set(_ width: Int, _ widgets: [HomeWidget] = HomeWidget.defaults, locked: Bool = false, seasonal: Bool = false) {
+        func set(_ width: Int, _ widgets: [HomeWidget] = [.media, .timer, .system, .notes],
+                 locked: Bool = false, seasonal: Bool = false, compact: Bool = true) {
             defaults.setVolatileDomain(["islandWidth": width, "islandHeight": 244, "islandDisplaySizesJSON": "",
-                                        "shadeStartTab": "home", "faceScanEnabled": true,
+                                        "shadeStartTab": "home", "faceScanEnabled": true, "showWidgetsOnHover": true,
+                                        "islandShadow": true, "airDropEnabled": true, "openOnHover": true,
+                                        "compactDock": compact, "translucentShade": true, "mediaEnabled": true,
+                                        "calendarEnabled": true, "timerEnabled": true, "shelfEnabled": true,
+                                        "notificationsEnabled": true, "homeFocusMinutes": 10, "homeBreakSelected": false,
                                         "haptics": false, "faceScanPrivacyLock": locked, "christmasThemeEnabled": seasonal,
                                         "timerLiveActivityEnabled": false, "downloadLiveActivityEnabled": false,
                                         "homeWidgetOrder": widgets.map(\.rawValue)], forName: UserDefaults.argumentDomain)
         }
-        set(532)
+        set(1024, HomeWidget.defaults)
         let state = IslandState()
         state.timer.onActivityChange = { _ in }
         let id = state.activeDisplayID
         let frame = CGRect(x: 0, y: 0, width: 1512, height: 982)
         state.geometries[id] = NotchGeometry(displayID: id, frame: frame, visibleFrame: frame, safeTop: 32,
                                             cameraWidth: 185, builtInTouch: false, placement: "edge")
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 680), styleMask: [.borderless],
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1160, height: 680), styleMask: [.borderless],
                               backing: .buffered, defer: false)
         window.isOpaque = false
         window.ignoresMouseEvents = true
@@ -42,7 +47,11 @@ final class RenderReviewTests: XCTestCase {
         defer { window.orderOut(nil) }
         window.backgroundColor = .clear
         window.appearance = NSAppearance(named: .darkAqua)
-        let host = NSHostingView(rootView: NotchView(state: state, displayID: id))
+        // A light desktop makes shell clipping, dock spacing and shadows visible in the review.
+        let host = NSHostingView(rootView: NotchView(state: state, displayID: id)
+            .background(LinearGradient(colors: [Color(red: 0.83, green: 0.89, blue: 0.96),
+                                                Color(red: 0.74, green: 0.80, blue: 0.88)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)))
         host.sizingOptions = []
         window.contentView = host
 
@@ -61,11 +70,13 @@ final class RenderReviewTests: XCTestCase {
             let size = state.renderedSurfaceSize(for: id)
             let geometry = state.geometry(for: id)
             XCTAssertEqual(size.width, state.layout(for: id).surfaceWidth(geometry), accuracy: 1, name)
-            XCTAssertGreaterThan(size.height, geometry.contentInset, name)
+            XCTAssertGreaterThanOrEqual(size.height, geometry.contentInset, name)
             XCTAssertLessThan(size.height, host.bounds.height, name)
-            let rect = CGRect(x: (host.bounds.width - size.width) / 2,
-                              y: host.isFlipped ? 0 : host.bounds.height - size.height,
-                              width: size.width, height: size.height).integral
+            let width = min(size.width + 96, host.bounds.width)
+            let height = min(size.height + 32, host.bounds.height)
+            let rect = CGRect(x: (host.bounds.width - width) / 2,
+                              y: host.isFlipped ? 0 : host.bounds.height - height,
+                              width: width, height: height).integral
             let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: rect))
             host.cacheDisplay(in: rect, to: rep)
             try write(rep, named: name)
@@ -78,6 +89,22 @@ final class RenderReviewTests: XCTestCase {
             return nil
         }
 
+        state.openShade(tab: .home)
+        try capture("default")
+        XCTAssertEqual(state.renderedSurfaceSize(for: id).height, 213, accuracy: 1)
+        state.timer.openStopwatch()
+        try capture("stopwatch")
+        state.timer.showStopwatch = false
+        state.timer.stopwatch = IslandStopwatch()
+        state.openShade(tab: .music)
+        try capture("music-empty")
+        state.openShade(tab: .shelf)
+        try capture("tray-empty")
+        state.openShade(tab: .agents)
+        try capture("agents-empty")
+        state.agentFeed.receive(.codex, stage: .finishedTool)
+        try capture("agents-active")
+        set(532)
         state.openShade(tab: .home)
         try capture("idle")
         XCTAssertTrue(state.notes.notes.isEmpty)
@@ -106,12 +133,21 @@ final class RenderReviewTests: XCTestCase {
         set(436)
         state.objectWillChange.send()
         try capture("minimum")
+        set(1024, HomeWidget.defaults)
+        state.objectWillChange.send()
+        try capture("desk")
+        state.openShade(tab: .music)
+        try capture("music")
+        state.openShade(tab: .shelf)
+        state.shelf.togglePin(try XCTUnwrap(state.shelf.items.first))
+        try capture("tray")
         set(920)
+        state.openShade(tab: .home)
         state.objectWillChange.send()
         try capture("strip")
-        XCTAssertEqual(state.renderedSurfaceSize(for: id).height, 191, accuracy: 1)
+        XCTAssertEqual(state.renderedSurfaceSize(for: id).height, 213, accuracy: 1)
         let dockWidth = try XCTUnwrap(state.dockWidths[id])
-        XCTAssertTrue((200...310).contains(dockWidth))
+        XCTAssertEqual(dockWidth, 196, accuracy: 1)
         XCTAssertEqual(noteField(host)?.string, state.notes.selected?.body)
         XCTAssertLessThan(state.renderedSurfaceSize(for: id).height, homeHeight)
         state.openShade(tab: .controls)
@@ -121,6 +157,9 @@ final class RenderReviewTests: XCTestCase {
         try capture("calendar-strip")
         state.openShade(tab: .notes)
         try capture("notes-strip")
+        set(532, compact: false)
+        state.openShade(tab: .home)
+        try capture("full-dock")
         set(532)
         state.editWidgets()
         XCTAssertTrue(state.editingWidgets)
@@ -147,7 +186,15 @@ final class RenderReviewTests: XCTestCase {
         XCTAssertNil(noteField(host))
         state.isExpanded = false
         RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+        XCTAssertEqual(state.layout(for: id).mode, .compact)
+        state.setMediaHover(.artwork, on: id)
+        try capture("artwork-hover")
+        XCTAssertGreaterThan(state.renderedSurfaceSize(for: id).height, state.geometry.notchHeight)
+        state.setMediaHover(.playback, on: id)
+        try capture("playback-hover")
+        XCTAssertEqual(state.renderedSurfaceSize(for: id).height, state.geometry.notchHeight, accuracy: 1)
         state.openShade(tab: .calendar)
+        XCTAssertNil(state.mediaHover)
         try capture("calendar")
         state.openShade(tab: .controls)
         try capture("controls")
@@ -163,6 +210,9 @@ final class RenderReviewTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.45))
         set(532, locked: true)
         let originalCount = state.notes.notes.count
+        state.openShade(tab: .agents)
+        try capture("agents-locked")
+        XCTAssertTrue(state.isPrivateContentLocked)
         state.createQuickNote()
         XCTAssertEqual(state.shadeTab, .notes)
         XCTAssertEqual(state.notes.notes.count, originalCount)

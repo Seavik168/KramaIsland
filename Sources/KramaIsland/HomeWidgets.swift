@@ -7,7 +7,7 @@ extension HomeWidget {
         case .timer: return UI.timer
         case .system: return .mint
         case .calendar: return UI.info
-        case .tasks: return .mint
+        case .tasks: return UI.timer
         case .weather: return .cyan
         case .notes: return .blue
         case .shelf: return .indigo
@@ -58,8 +58,10 @@ struct HomeGrid: View {
 
     private func weight(_ widget: HomeWidget) -> CGFloat {
         switch widget {
-        case .media: return 1.15
-        case .system: return 0.75
+        case .media: return 1.12
+        case .timer: return 1.24
+        case .tasks: return 0.96
+        case .system: return 0.82
         default: return 1
         }
     }
@@ -118,7 +120,7 @@ private struct HomePlayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let size = min(94, max(64, proxy.size.width * 0.39))
+            let size = min(111, max(54, proxy.size.width * 0.4))
             HStack(spacing: 11) {
                 if let media {
                     Button(action: controller.openPlayer) {
@@ -148,35 +150,7 @@ private struct HomePlayer: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
                 } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.12), .white.opacity(0.045)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(UI.cardEdge, lineWidth: 0.75)
-                        Image(systemName: "waveform")
-                            .font(.system(size: size * 0.36, weight: .medium))
-                            .foregroundStyle(UI.primaryText.opacity(0.84))
-                    }
-                    .frame(width: size, height: size)
-                    VStack(spacing: 9) {
-                        Text("Nothing playing").font(UI.title(12)).lineLimit(1).minimumScaleFactor(0.85)
-                        Button {
-                            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Music") {
-                                NSWorkspace.shared.openApplication(at: url, configuration: .init())
-                            }
-                        } label: {
-                            Label("Open Music", systemImage: "music.note").font(UI.title(11))
-                                .padding(.horizontal, 10).frame(height: 26)
-                                .background(UI.glassControlGradient(hovering: false), in: Capsule())
-                                .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.65))
-                        }.buttonStyle(MonoPressableButtonStyle())
-                    }.frame(maxWidth: .infinity)
+                    MediaLaunchers()
                 }
             }.frame(maxHeight: .infinity)
         }
@@ -185,7 +159,7 @@ private struct HomePlayer: View {
 
 private struct HomeTimer: View {
     @ObservedObject var engine: TimerEngine
-    @AppStorage("homeFocusMinutes") private var focusMinutes = 25
+    @AppStorage("homeFocusMinutes") private var focusMinutes = 10
     @AppStorage("homeBreakMinutes") private var breakMinutes = 5
     @AppStorage("homeBreakSelected") private var isBreak = false
 
@@ -197,7 +171,9 @@ private struct HomeTimer: View {
     }
 
     var body: some View {
-        if engine.isActive {
+        if engine.showStopwatch {
+            StopwatchView(engine: engine)
+        } else if engine.isActive {
             HStack(spacing: 10) {
                 ZStack {
                     TimerRing(progress: engine.progress, size: 46, lineWidth: 4)
@@ -216,14 +192,27 @@ private struct HomeTimer: View {
                 }
             }
         } else {
-            VStack(spacing: 4) {
+            VStack(spacing: 6) {
                 HStack(spacing: 4) {
                     modeButton("Focus", breakMode: false)
                     modeButton("Break", breakMode: true)
                     Spacer(minLength: 0)
                     Text(String(format: "%02d:00", minutes))
-                        .font(.system(size: 24, weight: .medium, design: .rounded))
+                        .font(.system(size: 32, weight: .medium, design: .rounded))
                         .monospacedDigit().foregroundStyle(UI.timer)
+                        .minimumScaleFactor(0.60)
+                        .overlay {
+                            Menu {
+                                ForEach(engine.presets, id: \.self) { value in
+                                    Button("\(value) minutes") { minutes = value }
+                                }
+                                Divider()
+                                Button("One minute less") { minutes -= 1 }.disabled(minutes == 1)
+                                Button("One minute more") { minutes += 1 }.disabled(minutes == 60)
+                            } label: { Color.clear.contentShape(Rectangle()) }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                            .accessibilityLabel("Timer presets")
+                        }.help("Timer presets")
                 }
                 .lineLimit(1).minimumScaleFactor(0.78)
                 TimerRuler(minutes: Binding(get: { minutes }, set: { minutes = $0 }))
@@ -231,7 +220,7 @@ private struct HomeTimer: View {
                     Button { engine.start(minutes: minutes) } label: {
                         Text("Start Timer")
                             .font(UI.title(12))
-                            .frame(maxWidth: .infinity, minHeight: 29)
+                            .frame(maxWidth: 124, minHeight: 35)
                             .foregroundStyle(UI.timer)
                             .background(
                                 LinearGradient(
@@ -258,7 +247,7 @@ private struct HomeTimer: View {
                         Image(systemName: engine.chimeEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(engine.chimeEnabled ? UI.timer : UI.secondaryText)
-                            .frame(width: 29, height: 29)
+                            .frame(width: 34, height: 34)
                             .background(
                                 engine.chimeEnabled
                                     ? LinearGradient(colors: [UI.timer.opacity(0.24), UI.timer.opacity(0.13)], startPoint: .top, endPoint: .bottom)
@@ -277,23 +266,10 @@ private struct HomeTimer: View {
                     .help(engine.chimeEnabled ? "Mute timer chime" : "Turn on timer chime")
                     .accessibilityLabel("Timer chime")
                     .accessibilityValue(engine.chimeEnabled ? "On" : "Off")
-                    Menu {
-                        ForEach(engine.presets, id: \.self) { value in
-                            Button("\(value) minutes") { minutes = value }
-                        }
-                        Divider()
-                        Button("One minute less") { minutes -= 1 }.disabled(minutes == 1)
-                        Button("One minute more") { minutes += 1 }.disabled(minutes == 60)
-                    } label: {
-                        Image(systemName: "stopwatch.fill")
-                            .font(.system(size: 13, weight: .medium))
-                            .frame(width: 29, height: 29)
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .frame(width: 29, height: 29)
-                    .background(UI.glassControlGradient(hovering: false), in: Circle())
-                    .overlay(Circle().strokeBorder(UI.controlEdge, lineWidth: 0.65))
-                    .help("Timer presets").accessibilityLabel("Timer presets")
+                    IconButton(symbol: "stopwatch.fill", size: 34,
+                               tint: engine.stopwatch.isRunning ? UI.timer : UI.secondaryText,
+                               help: "Open stopwatch", action: engine.openStopwatch)
+                    Spacer(minLength: 0)
                 }
             }
         }
@@ -302,7 +278,7 @@ private struct HomeTimer: View {
     private func modeButton(_ label: String, breakMode: Bool) -> some View {
         let selected = isBreak == breakMode
         return Button { isBreak = breakMode } label: {
-            Text(label).font(UI.title(11)).padding(.horizontal, 9).frame(height: 23)
+            Text(label).font(UI.title(12)).padding(.horizontal, 10).frame(height: 27)
                 .foregroundStyle(selected ? UI.timer : UI.secondaryText)
                 .background(
                     selected
@@ -344,16 +320,16 @@ struct TimerRuler: View {
                     let major = tick.isMultiple(of: 5)
                     let color = delta == 0 ? Color.white : UI.timer.opacity(0.79 - 0.038 * Double(abs(delta)))
                     if delta == 0 || (major && abs(delta) >= 2) {
-                        let label = Text(String(tick)).font(UI.caption(9)).foregroundColor(color)
+                        let label = Text(String(tick)).font(UI.caption(11)).foregroundColor(color)
                         context.draw(label, at: CGPoint(x: x, y: 5))
                     }
-                    let bar = CGRect(x: x - 0.7, y: 12, width: 1.4, height: major || delta == 0 ? 15 : 12)
+                    let bar = CGRect(x: x - 0.7, y: 14, width: 1.6, height: major || delta == 0 ? 21 : 18)
                     context.fill(Path(roundedRect: bar, cornerRadius: 0.7), with: .color(color))
                 }
                 var marker = Path()
-                marker.move(to: CGPoint(x: middle, y: 28))
-                marker.addLine(to: CGPoint(x: middle - 3.5, y: 32))
-                marker.addLine(to: CGPoint(x: middle + 3.5, y: 32))
+                marker.move(to: CGPoint(x: middle, y: 36))
+                marker.addLine(to: CGPoint(x: middle - 4, y: 41))
+                marker.addLine(to: CGPoint(x: middle + 4, y: 41))
                 marker.closeSubpath()
                 context.fill(marker, with: .color(UI.timer))
             }
@@ -372,7 +348,7 @@ struct TimerRuler: View {
                     origin = nil
                 })
         }
-        .frame(height: 33)
+        .frame(height: 42)
         .help("Drag the scale or click a tick to set minutes")
         .accessibilityElement()
         .accessibilityLabel("Timer duration")
@@ -432,9 +408,25 @@ private struct HomeTasks: View {
     let open: () -> Void
 
     var body: some View {
+        if !locked && store.pending.isEmpty && store.errorMessage == nil {
+            VStack(spacing: 8) {
+                Image(systemName: "checklist").font(.system(size: 22)).foregroundStyle(UI.timer)
+                Text(store.items.isEmpty ? "No tasks yet" : "All done").font(UI.title(12)).foregroundStyle(UI.secondaryText)
+                Button(action: open) {
+                    Label("Add a task", systemImage: "plus").font(UI.title(12)).foregroundStyle(UI.timer)
+                        .padding(.horizontal, 11).frame(height: 26)
+                        .background(UI.timer.opacity(0.15), in: Capsule())
+                }.buttonStyle(MonoPressableButtonStyle())
+            }
+        } else {
+            taskList
+        }
+    }
+
+    private var taskList: some View {
         VStack(alignment: .leading, spacing: 6) {
             WidgetHeading(widget: .tasks, open: open)
-            if locked || store.pending.isEmpty || store.errorMessage != nil {
+            if locked || store.errorMessage != nil {
                 Button(action: open) {
                     Label(locked ? "Unlock tasks" : (store.errorMessage == nil ? "Add a task" : "Review tasks"),
                           systemImage: locked ? "lock.fill" : "plus.circle")
