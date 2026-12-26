@@ -80,6 +80,13 @@ struct HomeSystem: View {
             gauge("Memory estimate · Active, wired and compressed", symbol: "memorychip",
                   values: history.memory, tint: Color(red: 1, green: 0.78, blue: 0.41))
         }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.ActivityMonitor") {
+                NSWorkspace.shared.openApplication(at: url, configuration: .init())
+            }
+        }
+        .help("Open Activity Monitor")
         .task {
             if ProcessInfo.processInfo.environment["KRAMAISLAND_DEMO"] == "1" {
                 history = .example

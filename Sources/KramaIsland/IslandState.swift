@@ -18,19 +18,6 @@ struct NotificationGroup: Identifiable {
     var icon: NSImage { AppIconCache.icon(for: bundleID, appName: appName) }
 }
 
-/// Top-level sections inside the Horizontal Control Center Shade.
-enum ShadeTab: String, CaseIterable, Identifiable {
-    case home
-    case controls
-    case calendar
-    case shelf
-    case notes
-    case tasks
-    case notifications
-
-    var id: String { rawValue }
-}
-
 final class IslandState: ObservableObject {
     static weak var shared: IslandState?
 
@@ -206,6 +193,9 @@ final class IslandState: ObservableObject {
         } else {
             l.mode = ears ? .compact : .collapsed
         }
+        if l.hasDock && settings.compactDock {
+            l.workspace = l.mode == .expanded || !shadeTab.isAvailable(in: settings) ? .home : shadeTab
+        }
         return l
     }
 
@@ -222,7 +212,8 @@ final class IslandState: ObservableObject {
     let calendar = CalendarModule()
     let weather = WeatherModule()
     let clipboard = ClipboardHistory()
-    let shelf = ShelfStore()
+    let agentFeed = AgentFeed()
+    let shelf: ShelfStore
     let notes: QuickNotesStore
     let tasks: IslandTaskStore
     let status = SystemStatus()
@@ -258,6 +249,7 @@ final class IslandState: ObservableObject {
         let demo = ProcessInfo.processInfo.environment["KRAMAISLAND_DEMO"] == "1"
         let directory = demo ? FileManager.default.temporaryDirectory.appending(path: "KramaIslandDemo/\(UUID())")
                              : URL.applicationSupportDirectory.appending(path: "KramaIsland")
+        shelf = ShelfStore(defaults: demo ? nil : .standard)
         notes = QuickNotesStore(directory: directory)
         tasks = IslandTaskStore(file: directory.appending(path: "tasks.json"))
         Self.shared = self
@@ -275,6 +267,7 @@ final class IslandState: ObservableObject {
         volume.start()      // CoreAudio listeners + hardware volume-key interceptor
         status.start()      // event-driven and cheap; the UI gates on the setting
         custom.start()
+        agentFeed.start()
         security.bindHardwareStatus(status)
         security.start()    // native file threat scanner + persistence & intrusion monitor
     }
@@ -458,6 +451,13 @@ final class IslandState: ObservableObject {
             }
         }
         custom.onEvent = { [weak self] in self?.activities.show($0) }
+        agentFeed.onTurnFinished = { [weak self] agent, count in
+            guard let self, !self.isPrivateContentLocked, !self.isShadeOpen, !self.isQuiet else { return }
+            let detail = count == 1 ? "1 tool used" : "\(count) tools used"
+            self.activities.show(LiveActivity(id: "agents.\(agent.rawValue)", kind: .custom, symbol: "sparkles",
+                                              title: "\(agent.name) finished a turn", subtitle: detail,
+                                              progress: nil, tint: UI.info, duration: 3))
+        }
 
         Task { @MainActor [weak self] in
             KramaLiveActivityCommand.onTimerToggle = { [weak self] in
@@ -492,6 +492,7 @@ final class IslandState: ObservableObject {
             self.clipboard.clear()
             self.clearAll()
             self.launcher.clearHistory()
+            self.agentFeed.clear()
             self.shelf.clear()
             self.notes.clear()
             self.dismissedHints.removeAll()
@@ -792,6 +793,7 @@ final class IslandState: ObservableObject {
         l.customHeight = activeSize.clampedHeight
         l.compactWidthOffset = activeSize.clampedCompactWidthOffset
         l.compactHeightOffset = activeSize.clampedCompactHeightOffset
+        if l.mode != .compact || media == nil { setMediaHover(nil) }
         if l != layout { layout = l }
     }
 
@@ -897,6 +899,16 @@ final class IslandState: ObservableObject {
 
     // MARK: - Hover
 
+    enum MediaHover { case artwork, playback }
+    @Published private(set) var mediaHover: MediaHover?
+
+    func setMediaHover(_ target: MediaHover?, on displayID: CGDirectDisplayID? = nil) {
+        if let displayID, target != nil, displayID != activeDisplayID { activeDisplayID = displayID }
+        guard target != mediaHover else { return }
+        if target != nil { hoverWork?.cancel() }
+        withAnimation(Motion.quick) { mediaHover = target }
+    }
+
     /// Temporarily prevents hover-expand right after an AirDrop launch so the island tucks
     /// away cleanly while macOS presents the AirDrop sheet.
     func suppressHover(for seconds: TimeInterval) {
@@ -912,7 +924,7 @@ final class IslandState: ObservableObject {
     func setHovering(_ hovering: Bool, on displayID: CGDirectDisplayID? = nil) {
         hoverWork?.cancel()
         if hovering {
-            if CACurrentMediaTime() < hoverSuppressedUntil { return }
+            guard settings.openOnHover, CACurrentMediaTime() >= hoverSuppressedUntil else { return }
             if let displayID, activeDisplayID != displayID {
                 activeDisplayID = displayID
             }
@@ -923,7 +935,7 @@ final class IslandState: ObservableObject {
                 return
             }
             let work = DispatchWorkItem { [weak self] in
-                guard let self, !self.isExpanded else { return }
+                guard let self, self.settings.openOnHover, !self.isExpanded else { return }
                 withAnimation(Motion.spring) { self.isExpanded = true }
             }
             hoverWork = work
@@ -1206,7 +1218,7 @@ final class IslandState: ObservableObject {
     func openShade(on displayID: CGDirectDisplayID? = nil, tab: ShadeTab? = nil) {
         let target = resolvedTargetDisplay(preferred: displayID)
         if isShadeOpen {
-            if let tab { shadeTab = tab }
+            if let tab { withAnimation(Motion.spring) { shadeTab = tab } }
             if activeDisplayID == target { return }
         }
         toggleShade(on: target, tab: tab)
@@ -1219,6 +1231,7 @@ final class IslandState: ObservableObject {
 
     func closeShade() {
         isSizePreviewActive = false
+        suppressHover(for: 0.25)
         withAnimation(Motion.quick) { isShadeOpen = false }
     }
 

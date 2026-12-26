@@ -38,11 +38,14 @@ struct IslandLayout: Equatable {
 
     static let earWidth: CGFloat = 34
     static let nonNotchCompactWidth: CGFloat = 236
-    static let defaultShadeWidth: CGFloat = 920
+    static let defaultShadeWidth: CGFloat = 1024
+    var workspace: ShadeTab?
+    var dockSpacing: CGFloat { workspace == nil ? Self.dockGap : 12 }
+    var dockBarHeight: CGFloat { workspace == nil ? Self.dockHeight : 32 }
     static let dockHeight: CGFloat = 34
     static let dockGap: CGFloat = 7
     var hasDock: Bool { mode == .shade || (mode == .expanded && previewWidgets) }
-    var dockInset: CGFloat { hasDock ? Self.dockHeight + Self.dockGap : 0 }
+    var dockInset: CGFloat { hasDock ? dockBarHeight + dockSpacing : 0 }
 
     /// Let clicks beside the detached dock pass through to the desktop.
     func hitWidth(_ width: CGFloat, height: CGFloat, distanceFromTop: CGFloat, dockWidth: CGFloat? = nil) -> CGFloat {
@@ -87,6 +90,7 @@ struct IslandLayout: Equatable {
 
     /// Outward concave fillet where the island meets the top bezel.
     var shoulderRadius: CGFloat {
+        if workspace != nil { return 18 }
         switch mode {
         case .collapsed, .compact: return 6
         case .volume, .activity, .banner: return 8
@@ -96,6 +100,7 @@ struct IslandLayout: Equatable {
     }
 
     var cornerRadius: CGFloat {
+        if workspace != nil { return 36 }
         switch mode {
         case .collapsed, .compact: return compactHeightOffset > 6 ? 15 : 11
         case .hello: return 30
@@ -149,7 +154,7 @@ struct IslandLayout: Equatable {
         case .smartTiling:
             return min(maxScreenBody, smartTilingWidth)
         case .shade:
-            return targetOpen
+            return min(targetOpen, workspace?.preferredWidth ?? targetOpen)
         case .launcher:
             return min(maxScreenBody, max(Self.launcherWidth, min(targetOpen, 720)))
         }

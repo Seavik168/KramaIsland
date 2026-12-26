@@ -4,7 +4,7 @@
   <p><strong>A native, 120 fps Dynamic Island for macOS — media, volume, window tiling, notifications, clipboard &amp; launcher in one seamless obsidian surface.</strong></p>
 
   <p>
-    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.27-0A84FF?style=flat-square" alt="Version 1.6.27" /></a>
+    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.28-0A84FF?style=flat-square" alt="Version 1.6.28" /></a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/architecture-Apple%20Silicon-111827?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/Swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
@@ -27,7 +27,7 @@
 <br />
 
 <div align="center">
-  <img src="docs/assets/home-strip.png" width="940" alt="The Home strip with Now Playing, Focus Timer, System Monitor and Quick Notes" />
+  <img src="docs/assets/workspace-home.png" width="1080" alt="KramaIsland with Now Playing, System Monitor, Focus Timer, Tasks and a five-tab dock" />
 </div>
 
 ---
@@ -42,19 +42,20 @@ Built from scratch in **Swift, SwiftUI, AppKit, and CoreAudio** with zero extern
 
 ## Home, Widgets & Teleprompter
 
-Hover to preview Home. Click to keep it open and edit notes. Use **… ▸ Edit Widgets** in the floating dock or right-click the island. Drag rows or use their arrows to change the order. The plus and minus buttons add or remove widgets. Reset restores the four defaults and keeps your data.
+Hover to preview Home without taking keyboard focus. Click to keep it open. The dock opens **Home, Music, Calendar, Shelf and Agents**. Use **…** at the upper right or right-click the island for Controls, Notes, Tasks, Inbox, settings and widget editing. Escape closes the panel.
 
-- **Now Playing** opens the current player and provides playback and seeking. **Focus Timer** remembers separate Focus and Break durations from 1 to 60 minutes. Drag the ruler, click a tick or use the stopwatch menu. The speaker toggles the timer chime.
-- **System Monitor** shows CPU use and an estimate of memory use. Hover over each chart for details. Readings stay in memory while Home is visible.
-- **Quick Notes** lets you type directly on Home, switch among three recent notes and format a selection with Markdown. Use the expand button to open the full list.
-- **Calendar** shows your next meeting. **Tasks** lets you check off items on Home. Open the Tasks tab to add, rename, reopen or delete items.
-- Add **Calendar**, **Tasks**, **File Shelf**, **Sound** or **Weather** from the editor. Removing a widget leaves the corresponding module available. Turn off a module in Settings to hide its widget while keeping its position.
-- To read a script near the camera, write it in the body of a Quick Note and choose **Prompt**. Play, pause, rewind, scrub or adjust the scroll speed from 0.5× to 2×. The prompter uses no microphone or camera.
-- Under **Settings ▸ General**, choose Home, Controls or Calendar as your opening view, or turn off hover previews. The **Strip** size shows four widgets across on wide displays. Select **Dynamic Island Size ▸ Compact** for a two-row layout.
+- **Home** starts with Now Playing, System Monitor, Focus Timer and Tasks. **Edit Widgets** supports dragging and arrow buttons. Add Quick Notes, Calendar, File Shelf, Sound or Weather there. **Reset** restores the default arrangement and keeps your data.
+- **Music** opens a player or website when idle. During playback, scrub the track, switch sources or click the cover to open the player. Hover over the cover on the closed island for track information. Hover over the bars and click to pause or resume.
+- **System Monitor** shows CPU usage and estimated memory use. Click a chart to open Activity Monitor.
+- **Focus Timer** remembers separate Focus and Break durations. Click the time for presets or drag the ruler from 1 to 60 minutes. The speaker toggles the chime. The stopwatch button starts a separate count. Right-click the stopwatch for lap times.
+- **Calendar** pairs the agenda with the selected month on wide panels. Select a day to view its events. Click the month heading to return to today.
+- **Shelf** accepts dropped files, folders and images. Right-click a file to pin it across launches. Locate a missing item to update its reference. The history button reveals recent files, apps and clipboard tools. Removing a reference leaves the file on disk.
+- **Agents** displays the last reported turn for each provider. **Providers** supplies optional status hooks. See [setup and data handling](architecture/workspace-review.md#agents).
+- **Tasks** supports adding, renaming, checking off and reopening items. **Quick Notes** supports Markdown, inline editing on Home and the floating script prompter. Choose **Prompt** in a note to play, pause, rewind or change the speed.
 
-<img src="docs/assets/home.png" width="552" alt="Compact Home with two rows of widgets" />
+In **Settings ▸ General**, choose the opening tab, hover behavior, glass appearance or full dock. With **Swipe gestures** on, swipe horizontally on the dock to switch tabs, on the closed player to change tracks or on a notification to dismiss it. The **Strip** size fits the default widgets in a single row on wide screens. **Compact** uses two rows.
 
-[Read the workspace UI and behavior audit](architecture/home-audit.md)
+[Workspace review and test instructions](architecture/workspace-review.md) · [Earlier Home review](architecture/home-audit.md)
 
 ## Key Features
 
@@ -137,20 +138,20 @@ swift run
 For native Live Activities, build the app bundle with Xcode 27.3 or later. A bare `swift run` uses the in-app timer. The host still targets macOS 13, and only the WidgetKit extension requires macOS 27.3.
 
 ```bash
-scripts/make-dmg.sh 1.6.27 --app-only   # prints the signed app path under .build
+scripts/make-dmg.sh 1.6.28 --app-only   # prints the signed app path under .build
 ```
 
 To build a signed `.app` bundle and distributable `.dmg`:
 
 ```bash
 scripts/signing-identity.sh   # one-time setup: creates stable "KramaIsland Developer" cert
-scripts/make-dmg.sh 1.6.27    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
+scripts/make-dmg.sh 1.6.28    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
 ```
 
 To publish a new release so every user automatically receives an update alert:
 
 ```bash
-scripts/release.sh 1.6.27      # builds, signs, pushes, and publishes GitHub Release with DMG
+scripts/release.sh 1.6.28      # builds, signs, pushes, and publishes GitHub Release with DMG
 ```
 
 For a new version, use a Git signing key registered with the publishing account on GitHub. After merging each repository’s release commit, run the app repository’s `scripts/sign-release-tag.sh vX.Y.Z <merge-commit>` from that checkout. The helper accepts a tag once GitHub verifies its signature and target. Use `gh release create --verify-tag` when publishing manually.
@@ -170,6 +171,7 @@ For a new version, use a Git signing key registered with the publishing account 
 | `⌥ Space` | Open / close the KramaIsland Launcher *(configurable)* |
 | `⌘ 0` / `1` / `2` / `3` | Home, Controls, Shelf or Notes while the island is open |
 | `⌘ 4` / `5` / `6` | Inbox, Calendar or Tasks while the island is open |
+| `⌘ 7` / `8` | Music or Agents while the island is open |
 | `⌃ ⌥ N` | Create a Quick Note |
 | `Vol Up` / `Vol Down` / `Mute` | Smooth Dynamic Island Volume HUD *(replaces macOS OSD)* |
 | `⌥ ⇧ Vol Up` / `Vol Down` | Fine 1/64-step volume precision |

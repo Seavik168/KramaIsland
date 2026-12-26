@@ -20,7 +20,7 @@ struct IslandSizeProfile: Codable, Equatable {
         compactHeightOffset: 0
     )
 
-    var clampedWidth: CGFloat { CGFloat(min(max(width, 360), 920)) }
+    var clampedWidth: CGFloat { CGFloat(min(max(width, 360), Double(IslandLayout.defaultShadeWidth))) }
     var clampedHeight: CGFloat { CGFloat(min(max(height, 220), 860)) }
     var clampedCompactWidthOffset: CGFloat { CGFloat(min(max(compactWidthOffset, -10), 160)) }
     var clampedCompactHeightOffset: CGFloat { CGFloat(min(max(compactHeightOffset, 0), 24)) }
@@ -64,8 +64,11 @@ final class AppSettings: ObservableObject {
     @Pref("helloGreetingEnabled", true) var helloGreetingEnabled: Bool       // iOS-style cursive "hello" on start/restart
     @Pref("helloGreetingMode", "always") var helloGreetingMode: String       // "always" (every start/restart) or "boot" (Mac reboot only)
     @Pref("lastHelloBootTime", 0) var lastHelloBootTime: Int                 // kern.boottime when "hello" last played
+    @Pref("openOnHover", true) var openOnHover: Bool
     @Pref("hoverDelay", 0.03) var hoverDelay: Double
     @Pref("shadeStartTab", "home") var shadeStartTab: String
+    @Pref("compactDock", true) var compactDock: Bool
+    @Pref("workspaceSwipes", true) var workspaceSwipes: Bool
     @Pref("showWidgetsOnHover", true) var showWidgetsOnHover: Bool
     @Pref("homeWidgetOrder", HomeWidget.defaults.map(\.rawValue)) var homeWidgetOrder: [String]
     @Pref("haptics", true) var haptics: Bool
@@ -74,7 +77,7 @@ final class AppSettings: ObservableObject {
     @Pref("accentHex", "#FFFFFF") var accentHex: String
     @Pref("translucentShade", true) var translucentShade: Bool
     @Pref("islandShadow", true) var islandShadow: Bool                     // a window's shadow under the open island
-    @Pref("islandWidth", Double(IslandLayout.defaultShadeWidth)) var islandWidth: Double                    // horizontal width of open island (360...920)
+    @Pref("islandWidth", Double(IslandLayout.defaultShadeWidth)) var islandWidth: Double                    // horizontal width of open island (360...1024)
     @Pref("islandHeight", Double(IslandLayout.defaultShadeHeight)) var islandHeight: Double                  // vertical scroll height of shade (220...860)
     @Pref("shadeLandscapeMigratedV1", false) var shadeLandscapeMigratedV1: Bool
     @Pref("shadeCompactProMigratedV2", false) var shadeCompactProMigratedV2: Bool
@@ -205,7 +208,7 @@ final class AppSettings: ObservableObject {
     var clampedGridColumns: Int { min(max(windowGridColumns, 1), 4) }
     var customGridLabel: String { "\(clampedGridRows)×\(clampedGridColumns)" }
 
-    var clampedIslandWidth: CGFloat { CGFloat(min(max(islandWidth, 360), 920)) }
+    var clampedIslandWidth: CGFloat { CGFloat(min(max(islandWidth, 360), Double(IslandLayout.defaultShadeWidth))) }
     var clampedIslandHeight: CGFloat { CGFloat(min(max(islandHeight, 220), 860)) }
     var clampedCompactWidthOffset: CGFloat { CGFloat(min(max(islandCompactWidthOffset, -10), 160)) }
     var clampedCompactHeightOffset: CGFloat { CGFloat(min(max(islandCompactHeightOffset, 0), 24)) }

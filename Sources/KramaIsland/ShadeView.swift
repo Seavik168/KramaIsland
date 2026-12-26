@@ -54,12 +54,15 @@ struct ShadeContent: View {
         state.isPrivateContentLocked
     }
 
-    private var availableTabs: [ShadeTab] {
-        var tabs: [ShadeTab] = [.home, .controls]
-        if settings.calendarEnabled { tabs.append(.calendar) }
-        tabs += [.shelf, .notes, .tasks]
-        if settings.notificationsEnabled { tabs.append(.notifications) }
-        return tabs
+    private var availableTabs: [ShadeTab] { settings.availableTabs }
+
+    private var dockTabs: [ShadeTab] {
+        ShadeTab.dockTabs(available: availableTabs, compact: settings.compactDock, selected: effectiveTab)
+    }
+
+    private var minimalHeader: Bool {
+        effectiveTab == .home || effectiveTab == .calendar || effectiveTab == .music ||
+        effectiveTab == .agents || (effectiveTab == .shelf && settings.compactDock && settings.shelfEnabled)
     }
 
     private var effectiveTab: ShadeTab {
@@ -93,11 +96,12 @@ struct ShadeContent: View {
         let scrollH = budget.shadeScrollHeight(activeGeo)
         let isTallerThanDefault = activeSize.clampedHeight > IslandLayout.defaultShadeHeight + 1
         let fittedHeight = gridVisible ? gridHeight : max(100, contentHeight)
-        let transition: AnyTransition = reduceMotion || Motion.reduce
-            ? .opacity : .opacity.combined(with: .offset(y: 6))
+        let compact = settings.compactDock
+        let height = isTallerThanDefault && !minimalHeader ? scrollH : min(scrollH, fittedHeight)
+        let topPadding: CGFloat = compact ? (activeGeo.floatsBelowMenu ? 14 : 0) : 5
 
-        return VStack(spacing: 9) {
-            if effectiveTab != .calendar && effectiveTab != .home { headerBar }
+        return VStack(spacing: 0) {
+            if !minimalHeader { headerBar.padding(.bottom, 9) }
             ScrollView {
                 Group {
                     switch effectiveTab {
@@ -114,6 +118,14 @@ struct ShadeContent: View {
                         } else {
                             HomeGrid(state: state, widgets: widgets, preview: preview, columns: columns, now: now)
                         }
+                    case .music:
+                        MusicWorkspace(media: state.media, controller: state.mediaController)
+                    case .agents:
+                        if isPrivateLocked {
+                            facePrivacyGateCard(compact: true)
+                        } else {
+                            AgentWorkspace(feed: state.agentFeed)
+                        }
                     case .tasks:
                         if isPrivateLocked {
                             facePrivacyGateCard(compact: !isHorizontal)
@@ -123,9 +135,16 @@ struct ShadeContent: View {
                     case .controls:
                         controlsWorkspace(isHorizontal: isHorizontal)
                     case .calendar:
-                        CalendarWorkspace(module: calendar, isHorizontal: bodyW >= 560)
+                        CalendarWorkspace(module: calendar, isHorizontal: bodyW >= 510)
                     case .shelf:
-                        shelfAndClipboardWorkspace(isHorizontal: bodyW >= 560)
+                        if compact && settings.shelfEnabled {
+                            FileTray(shelf: shelf, close: state.closeShade) {
+                                shelfAndClipboardWorkspace(isHorizontal: false, includeShelf: false)
+                                    .onAppear { quickFiles.refresh() }
+                            }
+                        } else {
+                            shelfAndClipboardWorkspace(isHorizontal: bodyW >= 560)
+                        }
                     case .notes:
                         if isPrivateLocked {
                             facePrivacyGateCard(compact: !isHorizontal)
@@ -145,21 +164,30 @@ struct ShadeContent: View {
                             .onChange(of: proxy.size.height) { contentHeight = $0 }
                     }
                 )
-                .transition(transition)
             }
-            .frame(height: isTallerThanDefault && effectiveTab != .home ? scrollH : min(scrollH, fittedHeight))
-            .animation(reduceMotion || Motion.reduce ? nil : .easeOut(duration: 0.22), value: contentHeight)
             .scrollIndicators(.automatic)
             .id(effectiveTab.rawValue + (state.editingWidgets ? "-edit" : ""))
+            .transition(reduceMotion ? .opacity : .workspaceReveal)
+            .frame(height: height)
+            .animation(reduceMotion || Motion.reduce ? nil : Motion.spring, value: height)
             navigationBar
-                .padding(.top, 5 + IslandLayout.dockGap)
+                .padding(.top, (compact ? 11 : 14) + activeLayout.dockSpacing)
         }
-        .padding(.horizontal, bodyW > 650 ? 16 : 12)
-        .padding(.top, 5)
+        .padding(.horizontal, bodyW > 650 ? 20 : 16)
+        .padding(.top, topPadding)
+        .overlay(alignment: .topTrailing) {
+            if compact {
+                workspaceMenu
+                    .padding(.trailing, 20)
+                    .offset(y: -activeGeo.contentInset + (activeGeo.floatsBelowMenu ? 0 : 3))
+            }
+        }
         .frame(maxWidth: .infinity)
         .foregroundStyle(UI.primaryText)
         .overlay(alignment: .bottomTrailing) {
-            if !preview { resizeGrip.padding(.bottom, activeLayout.dockInset) }
+            if !preview && (!compact || effectiveTab.preferredWidth == nil) {
+                resizeGrip.padding(.bottom, activeLayout.dockInset)
+            }
         }
         .onReceive(clock) { now = $0 }
         .onAppear { refreshVisibleTab(effectiveTab) }
@@ -188,9 +216,9 @@ struct ShadeContent: View {
             bluetooth.refresh()
             state.volume.refreshAudioDevices()
             if showMoreControls { networkVPN.startLive() }
-        case .shelf: quickFiles.refresh()
+        case .shelf: if !settings.compactDock || !settings.shelfEnabled { quickFiles.refresh() }
         case .notifications: state.refreshNotifications()
-        case .home, .calendar, .notes, .tasks: break
+        case .home, .music, .agents, .calendar, .notes, .tasks: break
         }
     }
 
@@ -199,7 +227,7 @@ struct ShadeContent: View {
     private var headerBar: some View {
         HStack(spacing: 8) {
             Button { state.closeShade() } label: {
-                Text(tabTitle(effectiveTab))
+                Text(effectiveTab.title)
                     .font(.system(size: 17, weight: .semibold))
             }
             .buttonStyle(MonoPressableButtonStyle())
@@ -287,33 +315,60 @@ struct ShadeContent: View {
         .accessibilityLabel("Power options")
     }
 
-    private var navigationBar: some View {
-        HStack(spacing: 1) {
-            ForEach(availableTabs) { tab in tabSegmentButton(tab) }
-            Menu {
-                Button("Edit Widgets…") { state.editWidgets(on: state.activeDisplayID) }
-                Button("Search…") { state.openLauncherFromShade() }
-                Button("Settings…") { SettingsWindowController.shared.show() }
-                Divider()
-                powerActions
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(UI.secondaryText)
-                    .frame(width: 27, height: 28)
-                    .overlay(alignment: .topTrailing) {
-                        if updater.available != nil { Circle().fill(UI.info).frame(width: 6, height: 6) }
-                    }
+    private var workspaceMenu: some View {
+        Menu {
+            ForEach(availableTabs) { tab in
+                Button { select(tab) } label: { Label(tab.title, systemImage: tab.symbol) }
+                    .keyboardShortcut(KeyEquivalent(tab.shortcut), modifiers: .command)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Edit widgets, search, settings and power")
-            .accessibilityLabel("Island options")
+            Divider()
+            Button("Edit Widgets…") { state.editWidgets(on: state.activeDisplayID) }
+            Button("Search…") { state.openLauncherFromShade() }
+            Button("Settings…") { SettingsWindowController.shared.show() }
+            Divider()
+            powerActions
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(UI.secondaryText)
+                .frame(width: 26, height: 22)
+                .overlay(alignment: .topTrailing) {
+                    if updater.available != nil || (settings.compactDock && badgeCount(for: .notifications) > 0) {
+                        Circle().fill(UI.info).frame(width: 5, height: 5)
+                    }
+                }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("All tabs, widgets, search, settings and power")
+        .accessibilityLabel("Island options")
+    }
+
+    private func select(_ tab: ShadeTab) {
+        if state.isShadeOpen { Feedback.tap() }
+        withAnimation(transitionAnimation) {
+            state.editingWidgets = false
+            state.openShade(on: state.activeDisplayID, tab: tab)
+        }
+    }
+
+    private var navigationBar: some View {
+        HStack(spacing: settings.compactDock ? 0 : 1) {
+            ForEach(dockTabs) { tab in tabSegmentButton(tab) }
+            if !settings.compactDock { workspaceMenu }
         }
         .padding(.horizontal, 3)
-        .frame(height: IslandLayout.dockHeight)
-        .liquidGlassCapsule(tint: UI.glassObsidianMid.opacity(0.66), interactive: true)
+        .frame(height: state.layout(for: state.activeDisplayID).dockBarHeight)
+        .clipShape(Capsule())
+        .background {
+            if settings.translucentShade {
+                Capsule().fill(.clear).liquidGlassCapsule(tint: UI.glassObsidianMid.opacity(0.66), interactive: true)
+            } else {
+                RoundedRectangle(cornerRadius: 16).fill(.black)
+                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
+            }
+        }
         .background {
             GeometryReader { proxy in
                 Color.clear
@@ -323,6 +378,7 @@ struct ShadeContent: View {
         }
         .shadow(color: .black.opacity(0.36), radius: 8, y: 3)
         .fixedSize()
+        .animation(reduceMotion || Motion.reduce ? nil : Motion.spring, value: effectiveTab)
     }
 
     private func badgeCount(for tab: ShadeTab) -> Int {
@@ -333,52 +389,28 @@ struct ShadeContent: View {
 
     private func tabSegmentButton(_ tab: ShadeTab) -> some View {
         let selected = effectiveTab == tab
-        let shortcutKey: KeyEquivalent = {
-            switch tab {
-            case .home:          return "0"
-            case .controls:      return "1"
-            case .calendar:      return "5"
-            case .shelf:         return "2"
-            case .notes:         return "3"
-            case .notifications: return "4"
-            case .tasks:         return "6"
-            }
-        }()
-
-        return Button {
-            Feedback.tap()
-            withAnimation(transitionAnimation) {
-                state.editingWidgets = false
-                state.openShade(on: state.activeDisplayID, tab: tab)
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: tabSymbol(tab))
-                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+        let compact = settings.compactDock
+        return Button { select(tab) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: compact ? 14 : 12, weight: selected ? .semibold : .medium))
                     .frame(width: 16)
-                if selected {
-                    Text(tabTitle(tab)).font(UI.title(11)).lineLimit(1)
+                    .scaleEffect(hoveredTab == tab && !reduceMotion && !Motion.reduce ? 1.13 : 1)
+                if selected && !compact {
+                    Text(tab.title).font(UI.title(11)).lineLimit(1)
                 }
             }
-            .padding(.horizontal, selected ? 9 : 6)
-            .frame(height: 28)
+            .padding(.horizontal, compact ? 11 : (selected ? 7 : 5))
+            .frame(height: compact ? 26 : 28)
             .foregroundStyle(selected ? UI.primaryText : UI.secondaryText)
             .background {
                 if selected {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [.white.opacity(0.22), .white.opacity(0.11)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .overlay(Capsule().strokeBorder(UI.tileActiveEdge, lineWidth: 0.65))
+                    Capsule().fill(.white.opacity(0.20))
                         .matchedGeometryEffect(id: "tab", in: navigationMotion)
-                } else if hoveredTab == tab {
-                    Circle()
-                        .fill(UI.glassControlGradient(hovering: true))
-                        .overlay(Circle().strokeBorder(UI.controlEdge, lineWidth: 0.5))
+                }
+                if hoveredTab == tab {
+                    Capsule().fill(UI.info.opacity(0.14))
+                        .shadow(color: UI.info.opacity(0.55), radius: 7)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -399,35 +431,11 @@ struct ShadeContent: View {
         .onHover { inside in
             if inside { hoveredTab = tab } else if hoveredTab == tab { hoveredTab = nil }
         }
-        .keyboardShortcut(shortcutKey, modifiers: [.command])
-        .help("\(tabTitle(tab)) (⌘\(String(shortcutKey.character)))")
-        .accessibilityLabel(tabTitle(tab))
+        .animation(UI.smoothTransition, value: hoveredTab)
+        .help("\(tab.title) (⌘\(String(tab.shortcut)))")
+        .accessibilityLabel(tab.title)
         .accessibilityValue(badgeCount(for: tab) > 0 ? String(badgeCount(for: tab)) : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func tabTitle(_ tab: ShadeTab) -> String {
-        switch tab {
-        case .home:          return "Home"
-        case .controls:      return "Controls"
-        case .calendar:      return "Calendar"
-        case .shelf:         return "Shelf"
-        case .notes:         return "Notes"
-        case .tasks:         return "Tasks"
-        case .notifications: return "Inbox"
-        }
-    }
-
-    private func tabSymbol(_ tab: ShadeTab) -> String {
-        switch tab {
-        case .home:          return "square.grid.2x2.fill"
-        case .controls:      return "slider.horizontal.3"
-        case .calendar:      return "calendar"
-        case .shelf:         return "tray.full.fill"
-        case .notes:         return "note.text"
-        case .tasks:         return "checklist"
-        case .notifications: return "bell.fill"
-        }
     }
 
     // MARK: - Tab 1: Horizontal Controls (2 Balanced Monochrome Columns)
@@ -512,8 +520,8 @@ struct ShadeContent: View {
     // MARK: - Tab 2: Shelf & Productivity Hub
 
     @ViewBuilder
-    private func shelfAndClipboardWorkspace(isHorizontal: Bool) -> some View {
-        let showShelf = settings.airDropEnabled || settings.shelfEnabled
+    private func shelfAndClipboardWorkspace(isHorizontal: Bool, includeShelf: Bool = true) -> some View {
+        let showShelf = includeShelf && (settings.airDropEnabled || settings.shelfEnabled)
         let showClips = settings.clipboardEnabled
 
         if isHorizontal {
@@ -671,7 +679,7 @@ struct ShadeContent: View {
                 p.addLine(to: CGPoint(x: 7.5, y: 10))
             }
             .stroke(
-                Color.white.opacity(resizeHovering || resizeStartSize != nil ? 0.55 : 0.14),
+                Color.white.opacity(resizeHovering || resizeStartSize != nil ? 0.55 : (settings.compactDock ? 0 : 0.14)),
                 style: StrokeStyle(lineWidth: 1.2, lineCap: .round)
             )
             .frame(width: 12, height: 12)
@@ -692,7 +700,7 @@ struct ShadeContent: View {
                         state.isResizingIsland = true
                     }
                     guard let start = resizeStartSize else { return }
-                    let nextW = min(max(start.width + value.translation.width * 2, 360), 920)
+                    let nextW = min(max(start.width + value.translation.width * 2, 360), IslandLayout.defaultShadeWidth)
                     let nextH = min(max(start.height + value.translation.height, 220), 860)
                     var updated = settings.sizeProfile(forSelection: targetKey)
                     updated.width = Double((nextW / 2).rounded() * 2)

@@ -1,5 +1,10 @@
 import AppKit
 
+if CommandLine.arguments.dropFirst().first == "--agent-status" {
+    AgentFeed.post(arguments: CommandLine.arguments)
+    exit(0)
+}
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

@@ -6,7 +6,7 @@ enum HomeWidget: String, CaseIterable, Identifiable, Codable, Transferable {
     case media, timer, system, notes, calendar, tasks, weather, shelf, sound
 
     var id: String { rawValue }
-    static let defaults: [HomeWidget] = [.media, .timer, .system, .notes]
+    static let defaults: [HomeWidget] = [.media, .system, .timer, .tasks]
 
     // Using a distinct type keeps widget reordering separate from Shelf file and image drops.
     static var transferRepresentation: some TransferRepresentation {
@@ -81,7 +81,7 @@ struct HomeLayout: Equatable {
         widgets.insert(widgets.remove(at: from), at: to)
     }
 
-    static let rowHeight: CGFloat = 98
+    static let rowHeight: CGFloat = 125
     static let rowGap: CGFloat = 10
     static let line: CGFloat = 0.5
 
@@ -106,10 +106,7 @@ extension AppSettings {
     var visibleWidgets: [HomeWidget] { homeLayout.visible { $0.isAvailable(in: self) } }
 
     var openingTab: ShadeTab {
-        switch shadeStartTab {
-        case "controls": return .controls
-        case "calendar" where calendarEnabled: return .calendar
-        default: return .home
-        }
+        guard let tab = ShadeTab(rawValue: shadeStartTab), tab.isAvailable(in: self) else { return .home }
+        return tab
     }
 }

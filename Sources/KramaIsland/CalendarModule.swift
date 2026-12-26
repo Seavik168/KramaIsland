@@ -280,14 +280,19 @@ struct CalendarWorkspace: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var displayedMonth = Calendar.current.startOfDay(for: Date())
     @State private var selectedDate = Calendar.current.startOfDay(for: Date())
-    @State private var showsWeek = true
+    @State private var showsWeek: Bool
+
+    init(module: CalendarModule, isHorizontal: Bool) {
+        self.module = module
+        self.isHorizontal = isHorizontal
+        _showsWeek = State(initialValue: !isHorizontal)
+    }
 
     @Environment(\.christmasAccent) private var christmasAccent
     private var blue: Color { christmasAccent ?? Color(red: 0.08, green: 0.52, blue: 1.0) }
     private let weekdays = Array(Calendar.current.shortStandaloneWeekdaySymbols
         .rotated(startingAt: Calendar.current.firstWeekday - 1))
 
-    private var monthTitle: String { displayedMonth.formatted(.dateTime.month(.wide).year()) }
     private var selectedTitle: String { selectedDate.formatted(.dateTime.weekday(.wide).month(.wide).day()) }
     private var selectedEvents: [CalendarModule.AgendaEvent] { module.events(on: selectedDate) }
     private var isDemoMode: Bool { ProcessInfo.processInfo.environment["KRAMAISLAND_DEMO"] == "1" }
@@ -316,26 +321,48 @@ struct CalendarWorkspace: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            toolbar
-            let columns = isHorizontal ? AnyLayout(HStackLayout(alignment: .center, spacing: 20))
-                                       : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
-            columns {
-                datePanel
-                    .frame(width: isHorizontal ? 252 : nil)
-                Group {
-                    if !module.isAuthorized && !isDemoMode {
-                        permissionCard
-                    } else {
-                        agendaPanel.id(selectedDate)
-                            .transition(.opacity)
+        Group {
+            if isHorizontal {
+                HStack(alignment: .top, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 5) {
+                            Text(selectedDate, format: .dateTime.weekday(.abbreviated))
+                                .foregroundStyle(UI.semanticCritical).textCase(.uppercase)
+                            Text(selectedDate, format: .dateTime.day())
+                            Text("W\(Calendar.current.component(.weekOfYear, from: selectedDate))")
+                                .foregroundStyle(UI.semanticCritical.opacity(0.8))
+                            Spacer()
+                            toolButton("arrow.up.forward.app", help: "Open Calendar", action: openCalendar)
+                                .contextMenu { Button("Calendar permissions") { PrivacyPane.open(PrivacyPane.calendars) } }
+                        }.font(UI.title(13)).monospacedDigit()
+                        agenda
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(spacing: 2) {
+                        HStack(spacing: 1) {
+                            toolButton("chevron.left", help: showsWeek ? "Previous week" : "Previous month") { move(by: -1) }
+                            toolButton("chevron.right", help: showsWeek ? "Next week" : "Next month") { move(by: 1) }
+                            toolButton(showsWeek ? "calendar" : "calendar.day.timeline.left",
+                                       help: showsWeek ? "Show full month" : "Show week") { showsWeek.toggle() }
+                            Spacer(minLength: 0)
+                            Button(action: jumpToToday) {
+                                Text(displayedMonth, format: .dateTime.month(.abbreviated).year())
+                                    .textCase(.uppercase).font(UI.title(13)).foregroundStyle(UI.semanticCritical)
+                            }.buttonStyle(.plain).help("Go to today")
+                        }
+                        datePanel
                     }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                VStack(spacing: 8) {
+                    toolbar
+                    datePanel
+                    agenda
+                }
             }
         }
-        .padding(.horizontal, 5)
-        .padding(.vertical, 6)
+        .padding(.horizontal, isHorizontal ? 12 : 5)
+        .padding(.vertical, 5)
         .onAppear {
             if !isDemoMode {
                 module.loadMonth(containing: displayedMonth)
@@ -351,16 +378,25 @@ struct CalendarWorkspace: View {
         .animation(Motion.quick, value: showsWeek)
     }
 
+    @ViewBuilder
+    private var agenda: some View {
+        if !module.isAuthorized && !isDemoMode {
+            permissionCard
+        } else if isHorizontal {
+            ScrollView {
+                agendaPanel.id(selectedDate).transition(.opacity)
+            }
+            .frame(height: 170)
+        } else {
+            agendaPanel.id(selectedDate).transition(.opacity)
+        }
+    }
+
     private var toolbar: some View {
         HStack(spacing: 7) {
-            if isHorizontal {
-                Text("Calendar")
-                    .font(.system(size: 17, weight: .semibold))
-                    .fixedSize()
-            }
-            Text(isHorizontal ? monthTitle : displayedMonth.formatted(.dateTime.month(.abbreviated).year()))
-                .font(.system(size: isHorizontal ? 12 : 14, weight: isHorizontal ? .medium : .semibold))
-                .foregroundStyle(isHorizontal ? UI.secondaryText : UI.primaryText)
+            Text(displayedMonth.formatted(.dateTime.month(.abbreviated).year()))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(UI.primaryText)
                 .lineLimit(1)
             Button(action: jumpToToday) { Text("Today").fixedSize() }
                 .font(.system(size: 11, weight: .semibold))
@@ -386,7 +422,7 @@ struct CalendarWorkspace: View {
 
     private var datePanel: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: dayColumns, spacing: 3) {
+            LazyVGrid(columns: dayColumns, spacing: 2) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { _, day in
                     Text(day.uppercased())
                         .font(.system(size: 9, weight: .semibold))
@@ -397,12 +433,12 @@ struct CalendarWorkspace: View {
                     if let date {
                         dayCell(date)
                     } else {
-                        Color.clear.frame(height: 28)
+                        Color.clear.frame(height: 26)
                     }
                 }
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, isHorizontal ? 3 : 8)
     }
 
     private func dayCell(_ date: Date) -> some View {
@@ -423,29 +459,19 @@ struct CalendarWorkspace: View {
                 Text(date.formatted(.dateTime.day()))
                     .font(.system(size: showsWeek ? 21 : 13, weight: selected || today ? .semibold : .medium, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(selected ? blue : (inMonth ? UI.primaryText : UI.tertiaryText))
+                    .foregroundStyle(selected ? Color.white : (today ? UI.semanticCritical : (inMonth ? UI.primaryText : UI.tertiaryText)))
                     .frame(maxWidth: .infinity, minHeight: 19)
                 Circle()
-                    .fill(hasEvents ? blue : .clear)
+                    .fill(hasEvents ? (selected ? .white : .secondary) : .clear)
                     .frame(width: 3.5, height: 3.5)
             }
-            .frame(maxWidth: .infinity, minHeight: 28)
+            .frame(maxWidth: .infinity, minHeight: showsWeek ? 34 : 26)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(LinearGradient(colors: [blue.opacity(0.24), blue.opacity(0.12)], startPoint: .top, endPoint: .bottom))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .strokeBorder(
-                                    LinearGradient(colors: [blue.opacity(0.48), blue.opacity(0.14)], startPoint: .top, endPoint: .bottom),
-                                    lineWidth: 0.7
-                                )
-                        )
+                    Circle().fill(UI.semanticCritical)
                         .matchedGeometryEffect(id: "day", in: daySelection)
                 } else if today {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(UI.glassTileGradient(active: false, hovering: false))
-                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UI.tileEdge, lineWidth: 0.6))
+                    Circle().strokeBorder(UI.semanticCritical.opacity(0.7), lineWidth: 1)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -459,16 +485,18 @@ struct CalendarWorkspace: View {
 
     private var agendaPanel: some View {
         VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(selectedTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(UI.primaryText)
-                    .lineLimit(1)
-                Spacer(minLength: 3)
-                Text(selectedEvents.isEmpty ? "" : "\(selectedEvents.count)")
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(UI.secondaryText)
+            if !isHorizontal {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(selectedTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(UI.primaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 3)
+                    Text(selectedEvents.isEmpty ? "" : "\(selectedEvents.count)")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(UI.secondaryText)
+                }
             }
             if selectedEvents.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -483,49 +511,45 @@ struct CalendarWorkspace: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
             } else {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 5) {
                     ForEach(selectedEvents) { event in
                         eventRow(event)
                     }
                 }
 
             }
+            if isHorizontal, selectedEvents.count < 4,
+               let next = module.monthEvents.first(where: { $0.start > selectedDate && !Calendar.current.isDate($0.start, inSameDayAs: selectedDate) }) {
+                Text(next.start, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                    .textCase(.uppercase).font(UI.caption(10)).foregroundStyle(UI.secondaryText)
+                ForEach(module.events(on: next.start).prefix(4)) { event in eventRow(event) }
+            }
         }
         .padding(.top, 4)
     }
 
     private func eventRow(_ event: CalendarModule.AgendaEvent) -> some View {
-        HStack(alignment: .top, spacing: 7) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(event.isAllDay ? "ALL DAY" : event.start.formatted(.dateTime.hour().minute()))
-                    .foregroundStyle(blue)
-                if !event.isAllDay {
-                    Text(event.end.formatted(.dateTime.hour().minute()))
-                        .foregroundStyle(UI.tertiaryText)
-                }
-            }
-            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .frame(width: 54, alignment: .leading)
-            RoundedRectangle(cornerRadius: 2)
-                .fill(event.color)
-                .frame(width: 2.5, height: 24)
-                .padding(.vertical, 2)
+        HStack(spacing: 7) {
+            Capsule().fill(event.color).frame(width: 3, height: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text(event.title)
-                    .font(UI.title(12))
-                    .foregroundStyle(UI.primaryText)
-                    .lineLimit(1)
-                    .help(event.title)
-                if let location = event.location, !location.isEmpty {
-                    Label(location, systemImage: "mappin.and.ellipse")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(UI.secondaryText)
-                        .lineLimit(1)
-                }
+                Text(event.title).font(UI.title(12.5)).foregroundStyle(event.color)
+                HStack(spacing: 5) {
+                    if event.isAllDay {
+                        Text("All day")
+                    } else {
+                        Text("\(CalendarModule.NextEvent.clock(event.start)) – \(CalendarModule.NextEvent.clock(event.end))")
+                            .monospacedDigit().fixedSize()
+                    }
+                    if let location = event.location, !location.isEmpty {
+                        Text("· \(location)")
+                            .foregroundStyle(UI.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }.font(UI.caption(10.5)).foregroundStyle(event.color)
             }
+            .lineLimit(1)
+            .help([event.title, event.location].compactMap { $0 }.joined(separator: " · "))
             Spacer(minLength: 0)
             if let url = event.joinURL {
                 Button { NSWorkspace.shared.open(url) } label: {
@@ -542,8 +566,9 @@ struct CalendarWorkspace: View {
             }
 
         }
-        .padding(.vertical, 5)
-        .overlay(alignment: .bottom) { Rectangle().fill(UI.divider).frame(height: 0.6) }
+        .padding(.vertical, 5).padding(.horizontal, 6)
+        .background(event.color.opacity(0.15), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .opacity(event.end < Date() ? 0.64 : 1)
     }
 
     private func toolButton(_ symbol: String, help: String, active: Bool = false, action: @escaping () -> Void) -> some View {

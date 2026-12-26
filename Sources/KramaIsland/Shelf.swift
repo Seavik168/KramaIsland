@@ -184,19 +184,74 @@ final class AirDropManager: NSObject, NSSharingServiceDelegate {
 /// Files parked on the notch: drag them in, drag them out later, or AirDrop them instantly.
 final class ShelfStore: ObservableObject {
     @Published private(set) var items: [URL] = []
+    @Published private(set) var pinned: Set<URL> = []
     private static let ioQueue = DispatchQueue(label: "KramaIsland.shelfIO", qos: .userInitiated)
+    private static let key = "pinnedShelfURLs"
+    private let defaults: UserDefaults?
+
+    init(defaults: UserDefaults? = .standard) {
+        self.defaults = defaults
+        for address in defaults?.stringArray(forKey: Self.key) ?? [] {
+            guard let url = URL(string: address), url.isFileURL, pinned.insert(url).inserted else { continue }
+            items.append(url)
+        }
+    }
+
+    /// Only explicit pins survive a restart. Clearing a pin never moves or deletes a file.
+    private func savePins() {
+        if pinned.isEmpty {
+            defaults?.removeObject(forKey: Self.key)
+        } else {
+            defaults?.set(items.filter(pinned.contains).map(\.absoluteString), forKey: Self.key)
+        }
+    }
+
+    func togglePin(_ url: URL) {
+        guard items.contains(url) else { return }
+        if !pinned.insert(url).inserted { pinned.remove(url) }
+        savePins()
+    }
+
+    func replace(_ original: URL, with replacement: URL) {
+        guard replacement.isFileURL, let index = items.firstIndex(of: original), original != replacement else { return }
+        if pinned.remove(original) != nil { pinned.insert(replacement) }
+        if items.contains(replacement) { items.remove(at: index) } else { items[index] = replacement }
+        savePins()
+    }
 
     func add(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
+        let files = urls.filter(\.isFileURL)
+        guard !files.isEmpty else { return }
         withAnimation(Motion.quick) {
-            for url in urls where !items.contains(url) { items.insert(url, at: 0) }
-            if items.count > 12 { items.removeLast(items.count - 12) }
+            var updated = items
+            for url in files where !updated.contains(url) { updated.insert(url, at: 0) }
+            // The rolling limit applies to temporary items only.
+            var remaining = 12
+            items = updated.filter {
+                if pinned.contains($0) { return true }
+                remaining -= 1
+                return remaining >= 0
+            }
         }
         Feedback.tap()
     }
 
-    func remove(_ url: URL) { withAnimation(Motion.quick) { items.removeAll { $0 == url } } }
-    func clear() { withAnimation(Motion.quick) { items.removeAll() } }
+    func remove(_ url: URL) {
+        withAnimation(Motion.quick) {
+            items.removeAll { $0 == url }
+            if pinned.remove(url) != nil { savePins() }
+        }
+    }
+
+    func clearTemporary() { withAnimation(Motion.quick) { items.removeAll { !pinned.contains($0) } } }
+
+    func clear() {
+        withAnimation(Motion.quick) {
+            items.removeAll()
+            pinned.removeAll()
+            savePins()
+        }
+    }
 
     func airDrop(_ urls: [URL], temporaryURLs: [URL] = []) {
         AirDropManager.shared.send(urls, temporaryURLs: temporaryURLs)
@@ -454,8 +509,8 @@ struct ShelfStrip: View {
                         AirDropManager.shared.openAirDropWindow()
                     }
                 }
-                if !shelf.items.isEmpty {
-                    IconButton(symbol: "xmark", size: UI.compactButtonSize, help: "Clear parked files") { shelf.clear() }
+                if shelf.items.count > shelf.pinned.count {
+                    IconButton(symbol: "xmark", size: UI.compactButtonSize, help: "Clear unpinned files") { shelf.clearTemporary() }
                 }
             }
 
@@ -484,7 +539,7 @@ struct ShelfStrip: View {
                     HStack(spacing: 6) {
                         ForEach(shelf.items, id: \.self) { url in
                             ShelfFileTile(
-                                url: url,
+                                shelf: shelf, url: url,
                                 showAirDrop: settings.airDropEnabled,
                                 onAirDrop: {
                                     onCloseShade()
@@ -517,6 +572,9 @@ struct ShelfStrip: View {
 }
 
 private struct ShelfFileTile: View {
+    @ObservedObject var shelf: ShelfStore
+    @State private var missing = false
+    private var pinned: Bool { shelf.pinned.contains(url) }
     let url: URL
     let showAirDrop: Bool
     let onAirDrop: () -> Void
@@ -532,6 +590,13 @@ private struct ShelfFileTile: View {
                     .frame(width: 34, height: 34)
                     .padding(.top, 2)
 
+                if pinned || missing {
+                    Image(systemName: missing ? "exclamationmark.triangle.fill" : "pin.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(missing ? UI.warning : UI.info)
+                        .padding(3).background(.black.opacity(0.86), in: Circle())
+                        .offset(x: -28, y: -2)
+                }
                 if hovering {
                     Button(action: onRemove) {
                         Image(systemName: "xmark")
@@ -552,7 +617,9 @@ private struct ShelfFileTile: View {
                 .lineLimit(1)
                 .frame(width: 66)
 
-            if hovering && showAirDrop {
+            if missing {
+                Button("Locate…", action: locate).font(UI.caption(10)).buttonStyle(.plain).foregroundStyle(UI.warning)
+            } else if hovering && showAirDrop {
                 Button(action: onAirDrop) {
                     HStack(spacing: 3) {
                         Image(systemName: "dot.radiowaves.left.and.right")
@@ -581,16 +648,138 @@ private struct ShelfFileTile: View {
         .onHover { hovering = $0 }
         .animation(UI.smoothTransition, value: hovering)
         .onDrag { NSItemProvider(object: url as NSURL) }
-        .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
-        .help("\(url.lastPathComponent) · Drag out, double-click to open, or AirDrop")
+        .task(id: url) {
+            let path = url.path
+            let exists = await Task.detached(priority: .utility) {
+                FileManager.default.fileExists(atPath: path)
+            }.value
+            if !Task.isCancelled { missing = !exists }
+        }
+        .onTapGesture(count: 2) {
+            if missing { locate() } else { NSWorkspace.shared.open(url) }
+        }
+        .help("\(url.lastPathComponent) · Right-click to pin, drag out or double-click to open")
         .contextMenu {
-            if showAirDrop {
-                Button("AirDrop…", action: onAirDrop)
+            Button(pinned ? "Unpin" : "Pin across launches") { shelf.togglePin(url) }
+            if missing {
+                Button("Locate…", action: locate)
+            } else {
+                if showAirDrop { Button("AirDrop…", action: onAirDrop) }
+                Button("Open") { NSWorkspace.shared.open(url) }
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
-            Button("Open") { NSWorkspace.shared.open(url) }
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             Divider()
             Button("Remove from Shelf", action: onRemove)
         }
+    }
+
+    private func locate() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.prompt = "Locate"
+        panel.message = "Choose a replacement for " + url.lastPathComponent
+        let original = url
+        panel.begin { [shelf] response in
+            guard response == .OK, let replacement = panel.url else { return }
+            shelf.replace(original, with: replacement)
+            IslandState.shared?.openShade(tab: .shelf)
+        }
+    }
+}
+
+/// Keep the drop surface visible while opening recent files, apps and clipboard tools below it.
+struct FileTray<Extras: View>: View {
+    @ObservedObject var shelf: ShelfStore
+    let close: () -> Void
+    @ViewBuilder var extras: () -> Extras
+    @ObservedObject private var settings = AppSettings.shared
+    @State private var targeted = false
+    @State private var showExtras = false
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(UI.info.opacity(targeted ? 0.13 : 0.001))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(targeted ? UI.info : .white.opacity(0.18),
+                                          style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [7, 7]))
+                    }
+                if shelf.items.isEmpty || targeted {
+                    VStack(spacing: 6) {
+                        Image(systemName: targeted ? "tray.and.arrow.down.fill" : "tray.fill")
+                            .font(.system(size: 20, weight: .medium))
+                            .scaleEffect(targeted && !Motion.reduce ? 1.18 : 1)
+                        Text(targeted ? "Drop to add files" : "File Shelf").font(UI.title(13))
+                    }
+                    .foregroundStyle(targeted ? UI.info : UI.secondaryText)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 7) {
+                            ForEach(shelf.items, id: \.self) { url in
+                                ShelfFileTile(shelf: shelf, url: url, showAirDrop: settings.airDropEnabled,
+                                              onAirDrop: { share([url]) }, onRemove: { shelf.remove(url) })
+                                    .transition(Motion.reduce ? .opacity : .scale.combined(with: .opacity))
+                            }
+                        }.padding(.horizontal, 12)
+                    }
+                    .frame(height: 80)
+                    .padding(.trailing, 70)
+                }
+            }
+            .frame(height: 100)
+            .overlay(alignment: .topTrailing) { tools.padding(9) }
+            .contentShape(Rectangle())
+            .onDrop(of: ShelfStore.acceptedDropTypes, isTargeted: $targeted) { providers in
+                ShelfStore.resolveDroppedURLs(from: providers) { urls, _ in shelf.add(urls) }
+                return true
+            }
+            .animation(Motion.quick, value: targeted)
+            if showExtras { extras().transition(.workspaceReveal) }
+        }
+    }
+
+    private var tools: some View {
+        HStack(spacing: 5) {
+            if shelf.items.isEmpty && settings.airDropEnabled {
+                IconButton(symbol: "dot.radiowaves.left.and.right", size: 22, help: "Choose files to AirDrop") {
+                    close()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { AirDropManager.shared.pickAndSendFiles() }
+                }
+            } else if !shelf.items.isEmpty {
+                Menu {
+                    if settings.airDropEnabled {
+                        Button("AirDrop all…") { share(shelf.items) }
+                        Button("Open AirDrop in Finder") { close(); AirDropManager.shared.openAirDropWindow() }
+                    }
+                    Button("Clear unpinned files") { shelf.clearTemporary() }
+                        .disabled(shelf.pinned.count == shelf.items.count)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.86))
+                        .frame(width: 22, height: 22)
+                        .contentShape(Circle())
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .frame(width: 22, height: 22)
+                .background(UI.glassControlGradient(hovering: false), in: Circle())
+                .overlay(Circle().strokeBorder(UI.controlEdge, lineWidth: 0.65))
+                .accessibilityLabel("File actions")
+            }
+            IconButton(symbol: showExtras ? "chevron.up" : "clock.arrow.circlepath", size: 22,
+                       help: "Recent files, apps and clipboard") {
+                withAnimation(Motion.spring) { showExtras.toggle() }
+            }
+        }
+        .padding(3)
+        .background(UI.insetSurfaceFill, in: Capsule())
+        .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.6))
+    }
+
+    private func share(_ files: [URL]) {
+        close()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { shelf.airDrop(files) }
     }
 }

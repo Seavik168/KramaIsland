@@ -22,7 +22,7 @@ struct NotchView: View {
         guard settings.islandShadow else { return 0 }
         switch layout.mode {
         case .collapsed, .compact: return 0
-        default: return 0.34
+        default: return layout.hasDock ? 0.48 : 0.34
         }
     }
 
@@ -30,6 +30,9 @@ struct NotchView: View {
         surface
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .onReceive(clock) { now = $0 }
+            .onChange(of: settings.openOnHover) { enabled in
+                if !enabled && state.activeDisplayID == displayID { state.suppressHover(for: 0.25) }
+            }
     }
 
     private var surface: some View {
@@ -43,7 +46,9 @@ struct NotchView: View {
         let compact = layout.mode == .collapsed || layout.mode == .compact
         let radius = g.floatsBelowMenu && compact ? layout.compactHeight(g) / 2 : layout.cornerRadius
         let shape = IslandSurfaceShape(radius: radius, shoulder: shoulder)
-        let usesGlassSurface = !compact
+        // Leave room for the detached dock shadow without enlarging the pointer target.
+        let shadowClearance: CGFloat = layout.hasDock ? 24 : 0
+        let usesGlassSurface = !compact && (!layout.hasDock || settings.translucentShade)
         let seasonal = settings.christmasThemeEnabled && layout.mode != .collapsed
         let showsTrim = seasonal && [.shade, .expanded, .launcher, .hello].contains(layout.mode)
         let translucent = settings.translucentShade && !reduceTransparency
@@ -112,7 +117,9 @@ struct NotchView: View {
             .padding(.bottom, layout.dockInset)
         }
         .environment(\.christmasAccent, seasonal ? ChristmasPalette.silver : nil)
+        .padding(.bottom, shadowClearance)
         .clipShape(shape)
+        .padding(.bottom, -shadowClearance)
         .overlay {
             if layout.mode == .securityAlert, let alert = state.securityAlert {
                 IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
@@ -129,7 +136,7 @@ struct NotchView: View {
                         lineWidth: 0.95
                     )
                     .allowsHitTesting(false)
-            } else if !compact {
+            } else if usesGlassSurface {
                 IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
                     .stroke(
                         LinearGradient(
@@ -145,7 +152,7 @@ struct NotchView: View {
                     )
                     .padding(.bottom, layout.dockInset)
                     .allowsHitTesting(false)
-            } else if !g.hasNotch {
+            } else if compact && !g.hasNotch {
                 // Crisp subtle glass edge on external / non-notch displays so the resting pill reads cleanly.
                 IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
                     .stroke(UI.glassRim, lineWidth: 0.65)
@@ -159,7 +166,7 @@ struct NotchView: View {
                 shape
                     .fill(Color.black.opacity(translucent ? 0.44 : 1))
                     .padding(.bottom, layout.dockInset)
-                    .shadow(color: .black.opacity(shadowOpacity(layout)), radius: 14, y: 6)
+                    .shadow(color: .black.opacity(shadowOpacity(layout)), radius: layout.hasDock ? 24 : 14, y: layout.hasDock ? 10 : 6)
             }
         }
         .background(
@@ -171,7 +178,13 @@ struct NotchView: View {
         )
         .contentShape(shape)
         .contextMenu {
-            if [.collapsed, .compact, .expanded].contains(layout.mode) || (layout.mode == .shade && state.shadeTab == .home) {
+            if [.collapsed, .compact, .expanded, .shade].contains(layout.mode) {
+                ForEach(settings.availableTabs) { tab in
+                    Button { state.openShade(on: displayID, tab: tab) } label: {
+                        Label(tab.title, systemImage: tab.symbol)
+                    }
+                }
+                Divider()
                 Button("Edit Widgets…") { state.editWidgets(on: displayID) }
                 Button("Island Settings…") { SettingsWindowController.shared.show() }
             }
@@ -182,7 +195,10 @@ struct NotchView: View {
             case .hello: state.dismissHello()
             case .faceScan: if state.faceScan.enrollmentScene == nil { state.faceScan.cancelScan() }
             case .activity:
-                if state.activity?.kind == .update {
+                if let id = state.activity?.id, id.hasPrefix("agents.") {
+                    state.activities.dismiss(id: id)
+                    state.openShade(on: displayID, tab: .agents)
+                } else if state.activity?.kind == .update {
                     ActivityCenter.shared.dismiss(id: "update")
                     if let release = Updater.shared.activeAlertRelease {
                         UpdateAlertWindowController.shared.show(release: release, isPreview: Updater.shared.previewRelease != nil)
@@ -192,6 +208,10 @@ struct NotchView: View {
                 } else {
                     state.activities.dismissByUser()
                 }
+            case .compact where displayID == state.activeDisplayID && state.mediaHover == .playback:
+                state.mediaController.togglePlayPause()
+            case .compact where displayID == state.activeDisplayID && state.mediaHover == .artwork:
+                state.openShade(on: displayID, tab: .music)
             case .collapsed, .compact, .expanded:
                 state.openShade(on: displayID)
             case .shade, .launcher, .smartTiling: break   // inner controls handle taps
@@ -216,7 +236,7 @@ struct NotchView: View {
             }
             return true
         }
-        .animation(Motion.spring, value: layout)
+        .animation(Motion.reduce ? nil : (layout.hasDock ? .spring(response: 0.37, dampingFraction: 0.76) : Motion.spring), value: layout)
     }
 
     private func reportSurfaceSize(_ size: CGSize) {
@@ -235,10 +255,16 @@ struct NotchView: View {
                 .islandBranch(.collapsed)
 
         case .compact:
-            ZStack {
-                Color.clear.frame(height: layout.compactHeight(g))
+            VStack(spacing: 0) {
                 if layout.compactEars {
                     CompactEars(state: state, timer: state.timer, status: state.status, geo: g, layout: layout)
+                } else {
+                    Color.clear.frame(height: layout.compactHeight(g))
+                }
+                if state.activeDisplayID == displayID, state.mediaHover == .artwork, let media = state.media {
+                    TrackCaption(media: media)
+                        .padding(.horizontal, 11).padding(.bottom, 8)
+                        .transition(.workspaceReveal)
                 }
             }
             .islandBranch(.compact)
@@ -685,7 +711,15 @@ struct CompactEars: View {
 
     @ViewBuilder private var rightEar: some View {
         if let media = state.media {
-            LevelMeter(playing: media.isPlaying, tint: ArtworkPalette.color(for: media.artwork) ?? .white)
+            if state.mediaHover == .playback && geo.displayID == state.activeDisplayID {
+                Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .accessibilityLabel(media.isPlaying ? "Pause" : "Play")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { state.mediaController.togglePlayPause() }
+            } else {
+                LevelMeter(playing: media.isPlaying, tint: ArtworkPalette.color(for: media.artwork) ?? .white)
+            }
         } else if let sticky = state.stickyActivity {
             ActivityRing(progress: sticky.progress, tint: sticky.tint, size: 16)
                 .help(sticky.title + (sticky.subtitle.isEmpty ? "" : " · " + sticky.subtitle))
@@ -810,7 +844,7 @@ private extension View {
     /// Marks the root of one state's content: tagged for the surface layout, with the reveal transition.
     func islandBranch(_ mode: IslandMode) -> some View {
         layoutValue(key: SurfaceModeKey.self, value: mode)
-            .transition(.islandContent)
+            .transition(mode == .shade || mode == .expanded ? .workspaceReveal : .islandContent)
     }
 }
 
