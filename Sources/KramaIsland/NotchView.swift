@@ -48,62 +48,84 @@ struct NotchView: View {
         let shape = IslandSurfaceShape(radius: radius, shoulder: shoulder)
         // Leave room for the detached dock shadow without enlarging the pointer target.
         let shadowClearance: CGFloat = layout.hasDock ? 24 : 0
-        let usesGlassSurface = !compact && (!layout.hasDock || settings.translucentShade)
+        let isLiquidGlass = settings.islandTheme == .liquidGlass
+        let usesGlassSurface = !compact && isLiquidGlass
         let seasonal = settings.christmasThemeEnabled && layout.mode != .collapsed
         let showsTrim = seasonal && [.shade, .expanded, .launcher, .hello].contains(layout.mode)
-        let translucent = settings.translucentShade && !reduceTransparency
+        let translucent = isLiquidGlass && !reduceTransparency
         return IslandSurfaceLayout(mode: layout.mode) {
             content(layout, g)
         }
         .frame(width: layout.bodyWidth(g))
         .padding(.horizontal, shoulder)
+        // Clip transitioning content only when no unmasked floating dock glass sits inside it;
+        // keeps both the shell and dock NSGlassEffectViews free of CAShapeLayer masks on macOS 26+.
+        .modifier(ConditionalSurfaceClip(enabled: !layout.hasDock || !translucent, shape: shape, clearance: shadowClearance))
         .background {
             ZStack(alignment: .top) {
                 if seasonal {
-                    Color.black
+                    shape.fill(Color.black)
                     if showsTrim {
                         RadialGradient(colors: [.white.opacity(0.068), .clear],
                                        center: ChristmasPalette.lightSource, startRadius: 0,
                                        endRadius: layout.bodyWidth(g) * 0.48)
+                        .clipShape(shape)
                     }
                 } else if usesGlassSurface {
                     if translucent {
-                        IslandGlassBackdrop(material: .hudWindow)
-                        LinearGradient(
-                            stops: [
-                                .init(color: g.floatsBelowMenu ? UI.glassObsidianTop.opacity(0.76) : .black, location: 0.0),
-                                .init(color: g.floatsBelowMenu ? UI.glassObsidianTop.opacity(0.72) : .black.opacity(0.92), location: layout.hasDock ? 0.16 : 0.22),
-                                .init(color: UI.glassObsidianMid.opacity(layout.hasDock ? 0.62 : 0.68), location: 0.58),
-                                .init(color: UI.glassObsidianBottom.opacity(layout.hasDock ? 0.54 : 0.62), location: 1.0),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        // Subtle top-center cool optical glass sheen for depth without muddy tinting.
-                        RadialGradient(
-                            colors: [.white.opacity(0.065), .white.opacity(0.015), .clear],
-                            center: .top,
-                            startRadius: 0,
-                            endRadius: layout.bodyWidth(g) * 0.58
+                        // Layer 1 (UNMASKED on macOS 26+): Apple's real-time refractive NSGlassEffectView(.clear).
+                        // Aligned to the exact body width & bottom corner radius so curved edge lensing bends
+                        // the live desktop wallpaper and open windows right along the bottom perimeter.
+                        if #available(macOS 26.0, *) {
+                            IslandGlassBackdrop(
+                                material: .popover,
+                                cornerRadius: radius,
+                                tintColor: UI.liquidGlassShellTint
+                            )
+                            .padding(.horizontal, shoulder)
+                        } else {
+                            IslandGlassBackdrop(
+                                material: .popover,
+                                cornerRadius: radius,
+                                tintColor: UI.liquidGlassShellTint
+                            )
+                            .clipShape(shape)
+                        }
+
+                        // Layer 2: Signature jet-black hardware notch top melting organically down into
+                        // 100% pure crystal-clear refractive Liquid Glass across the lower half & bottom edge.
+                        shape.fill(
+                            LinearGradient(
+                                stops: g.floatsBelowMenu
+                                    ? [
+                                        .init(color: Color.black.opacity(0.68), location: 0.00),
+                                        .init(color: Color.black.opacity(0.46), location: 0.36),
+                                        .init(color: Color.black.opacity(0.14), location: 0.72),
+                                        .init(color: Color.clear, location: 0.92),
+                                    ]
+                                    : [
+                                        .init(color: Color.black, location: 0.00),
+                                        .init(color: Color.black, location: 0.34),
+                                        .init(color: Color.black.opacity(0.88), location: 0.50),
+                                        .init(color: Color.black.opacity(0.50), location: 0.68),
+                                        .init(color: Color.black.opacity(0.14), location: 0.84),
+                                        .init(color: Color.clear, location: 0.95),
+                                    ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                         )
                     } else {
-                        LinearGradient(
-                            colors: [UI.glassObsidianTop, UI.glassObsidianMid],
-                            startPoint: .top,
-                            endPoint: .bottom
+                        shape.fill(
+                            LinearGradient(
+                                colors: [UI.glassObsidianTop, UI.glassObsidianMid],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                         )
-                    }
-                    // Keep the hardware notch clearance pure black so it melts invisibly into the display bezel.
-                    if !g.floatsBelowMenu {
-                        LinearGradient(
-                            colors: [.black, .black.opacity(0.94), .clear],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: g.contentInset + 14)
                     }
                 } else {
-                    Color.black
+                    shape.fill(Color.black)
                 }
                 if showsTrim {
                     ChristmasTrim(notchWidth: g.hasNotch ? g.notchWidth : 0, notchHeight: g.contentInset)
@@ -111,15 +133,13 @@ struct NotchView: View {
                         .clipped()
                         .id(layout.mode)
                         .padding(.horizontal, shoulder)
+                        .clipShape(shape)
                 }
             }
-            .clipShape(shape)
             .padding(.bottom, layout.dockInset)
         }
         .environment(\.christmasAccent, seasonal ? ChristmasPalette.silver : nil)
-        .padding(.bottom, shadowClearance)
-        .clipShape(shape)
-        .padding(.bottom, -shadowClearance)
+        .environment(\.islandTheme, settings.islandTheme)
         .overlay {
             if layout.mode == .securityAlert, let alert = state.securityAlert {
                 IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
@@ -137,36 +157,59 @@ struct NotchView: View {
                     )
                     .allowsHitTesting(false)
             } else if usesGlassSurface {
+                // Keep the top jet-black bezel seamless (zero harsh white top border) and let the
+                // lower refractive Liquid Glass edge carry only a whisper-subtle optical sheen.
                 IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
                     .stroke(
                         LinearGradient(
-                            stops: [
-                                .init(color: Color.white.opacity(seasonal ? 0.22 : (translucent ? 0.28 : 0.16)), location: 0.0),
-                                .init(color: Color.white.opacity(translucent ? 0.13 : 0.09), location: 0.45),
-                                .init(color: Color.white.opacity(translucent ? 0.085 : 0.06), location: 1.0),
-                            ],
+                            stops: translucent
+                                ? [
+                                    .init(color: Color.clear, location: 0.0),
+                                    .init(color: Color.clear, location: g.floatsBelowMenu ? 0.0 : 0.44),
+                                    .init(color: Color.white.opacity(0.14), location: 0.78),
+                                    .init(color: Color.white.opacity(0.24), location: 1.0),
+                                ]
+                                : [
+                                    .init(color: Color.white.opacity(seasonal ? 0.24 : 0.16), location: 0.0),
+                                    .init(color: Color.white.opacity(0.09), location: 0.45),
+                                    .init(color: Color.white.opacity(0.06), location: 1.0),
+                                ],
                             startPoint: .top,
                             endPoint: .bottom
                         ),
-                        lineWidth: 0.85
+                        lineWidth: 0.75
                     )
                     .padding(.bottom, layout.dockInset)
                     .allowsHitTesting(false)
-            } else if compact && !g.hasNotch {
-                // Crisp subtle glass edge on external / non-notch displays so the resting pill reads cleanly.
+            } else if !compact {
+                // Crisp uniform matte hairline perimeter for Normal theme so true-black surfaces read cleanly.
                 IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
-                    .stroke(UI.glassRim, lineWidth: 0.65)
+                    .stroke(Color.white.opacity(seasonal ? 0.20 : 0.13), lineWidth: 0.75)
+                    .padding(.bottom, layout.dockInset)
+                    .allowsHitTesting(false)
+            } else if compact && !g.hasNotch {
+                // Crisp subtle edge on external / non-notch displays so the resting pill reads cleanly.
+                IslandSurfaceBorderShape(radius: radius, shoulder: shoulder)
+                    .stroke(UI.glassRim(theme: settings.islandTheme), lineWidth: 0.65)
                     .allowsHitTesting(false)
             }
         }
         .background {
-            // Cast the shadow from a standalone solid black shape behind the clipped surface so
-            // CoreAnimation never re-rasterizes the full view subtree to build a shadow mask.
+            // Cast the drop shadow cleanly outside the surface. In Liquid Glass mode, clip out the
+            // interior with an even-odd inverse mask so zero dark backing sits behind the glass.
             if shadowOpacity(layout) > 0 {
-                shape
-                    .fill(Color.black.opacity(translucent ? 0.44 : 1))
-                    .padding(.bottom, layout.dockInset)
-                    .shadow(color: .black.opacity(shadowOpacity(layout)), radius: layout.hasDock ? 24 : 14, y: layout.hasDock ? 10 : 6)
+                if translucent {
+                    shape
+                        .fill(Color.black)
+                        .shadow(color: .black.opacity(shadowOpacity(layout)), radius: layout.hasDock ? 24 : 14, y: layout.hasDock ? 10 : 6)
+                        .clipShape(InverseIslandShadowMask(radius: radius, shoulder: shoulder), style: FillStyle(eoFill: true))
+                        .padding(.bottom, layout.dockInset)
+                } else {
+                    shape
+                        .fill(Color.black)
+                        .padding(.bottom, layout.dockInset)
+                        .shadow(color: .black.opacity(shadowOpacity(layout)), radius: layout.hasDock ? 20 : 14, y: layout.hasDock ? 10 : 6)
+                }
             }
         }
         .background(
@@ -185,6 +228,22 @@ struct NotchView: View {
                     }
                 }
                 Divider()
+                Menu {
+                    ForEach(IslandTheme.allCases) { theme in
+                        Button {
+                            Feedback.tap()
+                            settings.islandTheme = theme
+                        } label: {
+                            if settings.islandTheme == theme {
+                                Label(theme.title, systemImage: "checkmark")
+                            } else {
+                                Text(theme.title)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Theme", systemImage: "paintpalette")
+                }
                 Button("Edit Widgets…") { state.editWidgets(on: displayID) }
                 Button("Island Settings…") { SettingsWindowController.shared.show() }
             }
@@ -874,6 +933,41 @@ struct IslandSurfaceShape: Shape {
         p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY),
                        control: CGPoint(x: innerMaxX, y: rect.minY))
         p.closeSubpath()
+        return p
+    }
+}
+
+/// Clips transitioning surface content without imposing a `CAShapeLayer` mask over unmasked
+/// `NSGlassEffectView` panels when the open Liquid Glass shade and floating dock are visible.
+private struct ConditionalSurfaceClip<S: Shape>: ViewModifier {
+    let enabled: Bool
+    let shape: S
+    let clearance: CGFloat
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .padding(.bottom, clearance)
+                .clipShape(shape)
+                .padding(.bottom, -clearance)
+        } else {
+            content
+        }
+    }
+}
+
+/// Even-odd outer mask matching `IslandSurfaceShape` so translucent Liquid Glass panels cast a
+/// clean ambient drop shadow without painting any dark backing behind the glass interior.
+struct InverseIslandShadowMask: Shape {
+    var radius: CGFloat
+    var shoulder: CGFloat = 6
+    var outset: CGFloat = 64
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addRect(rect.insetBy(dx: -outset, dy: -outset))
+        p.addPath(IslandSurfaceShape(radius: radius, shoulder: shoulder).path(in: rect))
         return p
     }
 }

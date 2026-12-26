@@ -171,6 +171,7 @@ struct TimerCard: View {
 private struct TimerPresetButton: View {
     let minutes: Int
     let action: () -> Void
+    @Environment(\.islandTheme) private var islandTheme
     @State private var hovering = false
 
     var body: some View {
@@ -182,12 +183,12 @@ private struct TimerPresetButton: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: UI.presetHeight)
                 .background(
-                    UI.glassTileGradient(active: false, hovering: hovering),
+                    UI.glassTileGradient(active: false, hovering: hovering, theme: islandTheme),
                     in: RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
-                        .strokeBorder(hovering ? UI.tileHoverEdge : UI.tileEdge, lineWidth: 0.65)
+                        .strokeBorder(hovering ? UI.tileHoverEdge(theme: islandTheme) : UI.tileEdge(theme: islandTheme), lineWidth: 0.65)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous))
         }

@@ -39,6 +39,7 @@ struct IslandLayout: Equatable {
     static let nonNotchCompactWidth: CGFloat = 236
     static let defaultShadeWidth: CGFloat = 1024
     var workspace: ShadeTab?
+    var musicSubtitlesOpen = false
     var dockHidden = false
     var dockSpacing: CGFloat { workspace == nil ? Self.dockGap : 12 }
     var dockBarHeight: CGFloat { workspace == nil ? Self.dockHeight : 32 }
@@ -151,6 +152,9 @@ struct IslandLayout: Equatable {
         case .smartTiling:
             return min(maxScreenBody, smartTilingWidth)
         case .shade:
+            if workspace == .music && musicSubtitlesOpen {
+                return min(maxScreenBody, 700)
+            }
             return min(targetOpen, workspace?.preferredWidth ?? targetOpen)
         case .launcher:
             return min(maxScreenBody, max(Self.launcherWidth, min(targetOpen, 720)))

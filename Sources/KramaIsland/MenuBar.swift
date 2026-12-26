@@ -114,6 +114,8 @@ final class MenuBarController: NSObject {
         securityItem.submenu = buildSecurityMenu()
         let layoutItem = menu.addItem(withTitle: "Window Layout", action: nil, keyEquivalent: "")
         layoutItem.submenu = buildWindowMenu()
+        let themeItem = menu.addItem(withTitle: "Theme", action: nil, keyEquivalent: "")
+        themeItem.submenu = buildThemeMenu()
         menu.addItem(.separator())
         menu.addItem(withTitle: "AirDrop Files…", action: #selector(airDropFiles), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Open AirDrop Window", action: #selector(openAirDrop), keyEquivalent: "").target = self
@@ -155,6 +157,16 @@ final class MenuBarController: NSObject {
         }
     }
     @objc private func openSecuritySettings() { SettingsWindowController.shared.show(tab: "security") }
+    @objc private func setIslandTheme(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let theme = IslandTheme(rawValue: raw) else { return }
+        Feedback.tap()
+        AppSettings.shared.islandTheme = theme
+        if let sub = sender.menu {
+            for item in sub.items where item.action == #selector(setIslandTheme(_:)) {
+                item.state = (item.representedObject as? String) == raw ? .on : .off
+            }
+        }
+    }
     @objc private func airDropFiles() { AirDropManager.shared.pickAndSendFiles() }
     @objc private func openAirDrop() { AirDropManager.shared.openAirDropWindow() }
     @objc private func settings() { openSettings?() }
@@ -206,6 +218,23 @@ final class MenuBarController: NSObject {
         }
         sub.addItem(.separator())
         sub.addItem(withTitle: "Security Guard Settings…", action: #selector(openSecuritySettings), keyEquivalent: "").target = self
+        return sub
+    }
+
+    // MARK: - Theme Submenu
+
+    private func buildThemeMenu() -> NSMenu {
+        let sub = NSMenu()
+        sub.autoenablesItems = false
+        sub.delegate = self
+        let current = AppSettings.shared.islandTheme.rawValue
+        for theme in IslandTheme.allCases {
+            let item = NSMenuItem(title: theme.title, action: #selector(setIslandTheme(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = theme.rawValue
+            item.state = (theme.rawValue == current) ? .on : .off
+            sub.addItem(item)
+        }
         return sub
     }
 
@@ -284,11 +313,19 @@ extension MenuBarController: NSMenuDelegate {
                 for subItem in sub.items where subItem.action == #selector(setSecurityLevel(_:)) {
                     subItem.state = (subItem.representedObject as? String) == currentRaw ? .on : .off
                 }
+                let currentTheme = s.islandTheme.rawValue
+                for subItem in sub.items where subItem.action == #selector(setIslandTheme(_:)) {
+                    subItem.state = (subItem.representedObject as? String) == currentTheme ? .on : .off
+                }
             }
         }
         let currentRaw = SecurityProtectionLevel.current.rawValue
         for item in menu.items where item.action == #selector(setSecurityLevel(_:)) {
             item.state = (item.representedObject as? String) == currentRaw ? .on : .off
+        }
+        let currentTheme = s.islandTheme.rawValue
+        for item in menu.items where item.action == #selector(setIslandTheme(_:)) {
+            item.state = (item.representedObject as? String) == currentTheme ? .on : .off
         }
         for item in menu.items where item.action == #selector(toggleQuiet) {
             item.state = s.quietManualOn ? .on : .off

@@ -188,6 +188,7 @@ private struct TaskItemRow: View {
     let isEditing: Bool
     let onEdit: () -> Void
     let onDelete: () -> Void
+    @Environment(\.islandTheme) private var islandTheme
     @State private var hovering = false
 
     var body: some View {
@@ -211,12 +212,12 @@ private struct TaskItemRow: View {
         .padding(.vertical, 5)
         .background {
             if hovering || isEditing {
-                shape.fill(UI.glassTileGradient(active: isEditing, hovering: hovering))
+                shape.fill(UI.glassTileGradient(active: isEditing, hovering: hovering, theme: islandTheme))
             } else {
                 shape.fill(UI.tileFill.opacity(0.65))
             }
         }
-        .overlay(shape.strokeBorder(isEditing ? UI.tileActiveEdge : (hovering ? UI.tileHoverEdge : UI.tileEdge), lineWidth: 0.6))
+        .overlay(shape.strokeBorder(isEditing ? UI.tileActiveEdge(theme: islandTheme) : (hovering ? UI.tileHoverEdge(theme: islandTheme) : UI.tileEdge(theme: islandTheme)), lineWidth: 0.6))
         .onHover { hovering = $0 }
         .animation(UI.smoothTransition, value: hovering)
     }

@@ -312,7 +312,92 @@ final class FeatureTests: XCTestCase {
         XCTAssertTrue(SettingsPane.matching("speech").contains(.permissions))
         XCTAssertTrue(SettingsPane.matching("microphone").contains(.permissions))
         XCTAssertTrue(SettingsPane.matching("tiling grid").contains(.general))
+        XCTAssertTrue(SettingsPane.matching("liquid glass").contains(.general))
+        XCTAssertTrue(SettingsPane.matching("normal theme").contains(.general))
+        XCTAssertTrue(SettingsPane.matching("matte black").contains(.general))
         XCTAssertTrue(SettingsPane.matching("nonexistent-xyz").isEmpty)
+    }
+
+    func testIslandThemeSyncsWithTranslucentPreference() {
+        let settings = AppSettings.shared
+        let original = settings.translucentShade
+        defer { settings.translucentShade = original }
+
+        XCTAssertEqual(IslandTheme.allCases, [.liquidGlass, .normal])
+        XCTAssertEqual(IslandTheme.liquidGlass.title, "Liquid Glass")
+        XCTAssertEqual(IslandTheme.normal.title, "Normal")
+
+        settings.islandTheme = .normal
+        XCTAssertFalse(settings.translucentShade)
+        XCTAssertEqual(settings.islandTheme, .normal)
+        XCTAssertFalse(UI.isLiquidGlass)
+
+        settings.islandTheme = .liquidGlass
+        XCTAssertTrue(settings.translucentShade)
+        XCTAssertEqual(settings.islandTheme, .liquidGlass)
+        XCTAssertTrue(UI.isLiquidGlass)
+
+        settings.translucentShade = false
+        XCTAssertEqual(settings.islandTheme, .normal)
+        settings.translucentShade = true
+        XCTAssertEqual(settings.islandTheme, .liquidGlass)
+    }
+
+    func testMediaQueryCleanerAndVideoHeuristic() {
+        let ytSong = MediaQueryCleaner.clean(title: "Eminem - Houdini (Official Music Video) [4K]", artist: "YouTube")
+        XCTAssertEqual(ytSong.artist, "Eminem")
+        XCTAssertEqual(ytSong.track, "Houdini")
+
+        let topic = MediaQueryCleaner.clean(title: "Midnight City (Official Audio)", artist: "M83 - Topic")
+        XCTAssertEqual(topic.artist, "M83")
+        XCTAssertEqual(topic.track, "Midnight City")
+
+        let now = Date()
+        let song = NowPlaying(player: .music, title: "Houdini", artist: "Eminem", album: "", isPlaying: true,
+                              elapsed: 40, duration: 227, trackID: "1", artworkHint: "", artwork: nil, sampledAt: now)
+        XCTAssertFalse(MediaQueryCleaner.isLikelyVideo(song))
+
+        let vlcMovie = NowPlaying(player: .vlc, title: "Inception.mkv", artist: "", album: "", isPlaying: true,
+                                  elapsed: 120, duration: 7200, trackID: "2", artworkHint: "", artwork: nil, sampledAt: now)
+        XCTAssertTrue(MediaQueryCleaner.isLikelyVideo(vlcMovie))
+
+        var ytTalk = NowPlaying(player: .chrome, title: "SwiftUI Liquid Glass Tutorial Explained", artist: "Apple Dev",
+                                album: "", isPlaying: true, elapsed: 90, duration: 1400, trackID: "3",
+                                artworkHint: "", artwork: nil, sampledAt: now)
+        ytTalk.sourceHost = "youtube.com"
+        XCTAssertTrue(MediaQueryCleaner.isLikelyVideo(ytTalk))
+    }
+
+    func testSubtitleLineBufferSegmentsAndCommitsHistory() {
+        var buffer = SubtitleLineBuffer(maxLineChars: 44, maxHistory: 10)
+        buffer.updateActive(transcript: "Welcome to KramaIsland. Today we are showing live subtitles for videos and synced lyrics for music.")
+        XCTAssertFalse(buffer.current.isEmpty)
+        XCTAssertFalse(buffer.previous.isEmpty)
+        XCTAssertTrue(buffer.allLines.allSatisfy { $0.count <= 44 })
+
+        let priorCount = buffer.allLines.count
+        buffer.commitActive()
+        XCTAssertEqual(buffer.committed.count, priorCount)
+        XCTAssertTrue(buffer.active.isEmpty)
+
+        buffer.updateActive(transcript: "Next spoken sentence arrives smoothly.")
+        XCTAssertEqual(buffer.current, "Next spoken sentence arrives smoothly.")
+        XCTAssertEqual(buffer.allLines.count, priorCount + 1)
+    }
+
+    func testMusicSubtitlesLayoutWidensWhenOpen() {
+        let frame = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let geo = NotchGeometry(displayID: 1, frame: frame, visibleFrame: frame, safeTop: 32,
+                                cameraWidth: 185, builtInTouch: false, placement: "edge")
+        var layout = IslandLayout()
+        layout.mode = .shade
+        layout.workspace = .music
+        layout.customWidth = 532
+        layout.musicSubtitlesOpen = false
+        XCTAssertEqual(layout.bodyWidth(geo), 396)
+
+        layout.musicSubtitlesOpen = true
+        XCTAssertEqual(layout.bodyWidth(geo), 700)
     }
 
     func testSpeechAndMicrophonePermissionsExposeValidTCCMetadata() {

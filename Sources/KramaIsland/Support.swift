@@ -86,6 +86,13 @@ final class AppSettings: ObservableObject {
     @Pref("accentHex", "#FFFFFF") var accentHex: String
     @Pref("translucentShade", true) var translucentShade: Bool
     @Pref("islandShadow", true) var islandShadow: Bool                     // a window's shadow under the open island
+
+    /// Cohesive Island appearance theme (`Liquid Glass` or `Normal`), backed by `translucentShade`
+    /// so existing preferences and offscreen automation stay seamlessly in sync.
+    var islandTheme: IslandTheme {
+        get { translucentShade ? .liquidGlass : .normal }
+        set { translucentShade = (newValue == .liquidGlass) }
+    }
     @Pref("islandWidth", Double(IslandLayout.defaultShadeWidth)) var islandWidth: Double                    // horizontal width of open island (360...1024)
     @Pref("islandHeight", Double(IslandLayout.defaultShadeHeight)) var islandHeight: Double                  // vertical scroll height of shade (220...860)
     @Pref("shadeLandscapeMigratedV1", false) var shadeLandscapeMigratedV1: Bool

@@ -568,6 +568,7 @@ struct SmartTilingIslandView: View {
 private struct LayoutPreviewCard: View {
     let layout: SmartTileLayout
     let isHovered: Bool
+    @Environment(\.islandTheme) private var islandTheme
 
     var body: some View {
         VStack(spacing: 5) {
@@ -583,13 +584,13 @@ private struct LayoutPreviewCard: View {
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
         .background(
-            UI.glassTileGradient(active: isHovered, hovering: isHovered),
+            UI.glassTileGradient(active: isHovered, hovering: isHovered, theme: islandTheme),
             in: RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: UI.tileRadius, style: .continuous)
                 .strokeBorder(
-                    isHovered ? UI.tileActiveEdge : UI.tileEdge,
+                    isHovered ? UI.tileActiveEdge(theme: islandTheme) : UI.tileEdge(theme: islandTheme),
                     lineWidth: isHovered ? 0.95 : 0.7
                 )
         )
@@ -600,6 +601,7 @@ private struct LayoutPreviewCard: View {
 private struct LayoutMiniDiagram: View {
     let layout: SmartTileLayout
     let highlighted: Bool
+    @Environment(\.islandTheme) private var islandTheme
 
     var body: some View {
         GeometryReader { geo in
@@ -609,7 +611,7 @@ private struct LayoutMiniDiagram: View {
 
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                    .fill(UI.insetSurfaceFill)
+                    .fill(UI.insetSurfaceFill(theme: islandTheme))
                     .overlay(
                         RoundedRectangle(cornerRadius: 5.5, style: .continuous)
                             .strokeBorder(Color.white.opacity(highlighted ? 0.28 : 0.10), lineWidth: 0.65)

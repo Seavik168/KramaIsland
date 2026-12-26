@@ -150,7 +150,14 @@ private struct HomePlayer: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Open \(media.platformCaption)")
                     VStack(spacing: 0) {
-                        Text(media.title.isEmpty ? media.platformName : media.title).font(UI.title(13))
+                        HStack(spacing: 4) {
+                            Text(media.title.isEmpty ? media.platformName : media.title)
+                                .font(UI.title(13))
+                                .lineLimit(1)
+                            SubtitleBadgeButton(active: false, compact: true) {
+                                IslandState.shared?.openMusicSubtitles()
+                            }
+                        }
                         Text(media.artist.isEmpty ? media.platformCaption : media.artist)
                             .font(UI.body(11.5)).foregroundStyle(UI.secondaryText)
                             .padding(.top, 2)
