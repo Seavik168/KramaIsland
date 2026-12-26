@@ -108,7 +108,7 @@ struct MusicWorkspace: View {
                             .lineLimit(1)
                             .help(media.title)
                         SubtitleBadgeButton(active: false) {
-                            withAnimation(Motion.reduce ? .easeOut(duration: 0.14) : Motion.spring) {
+                            withAnimation(Motion.workspaceSwitch) {
                                 showSubtitles = true
                             }
                         }
@@ -204,7 +204,7 @@ struct MusicWorkspace: View {
                                     .lineLimit(1)
                                     .help(media.title)
                                 SubtitleBadgeButton(active: true) {
-                                    withAnimation(Motion.reduce ? .easeOut(duration: 0.14) : Motion.spring) {
+                                    withAnimation(Motion.workspaceSwitch) {
                                         showSubtitles = false
                                     }
                                 }
@@ -268,7 +268,7 @@ struct MusicWorkspace: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
-        .animation(Motion.reduce ? .easeOut(duration: 0.14) : Motion.spring, value: expandedSubtitles)
+        .animation(Motion.workspaceSwitch, value: expandedSubtitles)
     }
 
     private var outputDeviceMenu: some View {
@@ -324,7 +324,7 @@ private struct SubtitleStageView: View {
                     help: expanded ? "Compact subtitle view" : "Expand full lyrics & subtitles"
                 ) {
                     Feedback.tap()
-                    withAnimation(Motion.reduce ? .easeOut(duration: 0.14) : Motion.spring) {
+                    withAnimation(Motion.workspaceSwitch) {
                         expanded.toggle()
                     }
                 }

@@ -374,14 +374,19 @@ struct IslandGlassBackdrop: NSViewRepresentable {
     var cornerRadius: CGFloat = 0
     var tintColor: NSColor? = UI.liquidGlassShellTint
     var interactive: Bool = false
+    var alpha: CGFloat = 1.0
 
     func makeNSView(context: Context) -> NSView {
+        let clampedAlpha = min(1, max(0, alpha))
+        let clampedRadius = max(0, cornerRadius)
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.style = .clear
-            glass.cornerRadius = cornerRadius
+            glass.cornerRadius = clampedRadius
             glass.tintColor = tintColor
             glass.appearance = NSAppearance(named: .darkAqua)
+            glass.alphaValue = clampedAlpha
+            glass.isHidden = clampedAlpha < 0.004
             if #available(macOS 27.0, *) {
                 glass.effectIsInteractive = interactive
             }
@@ -392,15 +397,27 @@ struct IslandGlassBackdrop: NSViewRepresentable {
         view.blendingMode = .behindWindow
         view.state = .active
         view.appearance = NSAppearance(named: .darkAqua)
+        view.alphaValue = clampedAlpha
+        view.isHidden = clampedAlpha < 0.004
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
+        let clampedAlpha = min(1, max(0, alpha))
+        let clampedRadius = max(0, cornerRadius)
+        let shouldHide = clampedAlpha < 0.004
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
         if #available(macOS 26.0, *), let glass = nsView as? NSGlassEffectView {
             if glass.style != .clear { glass.style = .clear }
-            if abs(glass.cornerRadius - cornerRadius) > 0.1 { glass.cornerRadius = cornerRadius }
+            if abs(glass.cornerRadius - clampedRadius) > 0.05 { glass.cornerRadius = clampedRadius }
             glass.tintColor = tintColor
             glass.appearance = NSAppearance(named: .darkAqua)
+            if abs(glass.alphaValue - clampedAlpha) > 0.002 { glass.alphaValue = clampedAlpha }
+            if glass.isHidden != shouldHide { glass.isHidden = shouldHide }
             if #available(macOS 27.0, *) {
                 if glass.effectIsInteractive != interactive { glass.effectIsInteractive = interactive }
             }
@@ -408,8 +425,10 @@ struct IslandGlassBackdrop: NSViewRepresentable {
         }
         if let view = nsView as? NSVisualEffectView {
             if view.material != material { view.material = material }
-            view.state = .active
+            if view.state != .active { view.state = .active }
             view.appearance = NSAppearance(named: .darkAqua)
+            if abs(view.alphaValue - clampedAlpha) > 0.002 { view.alphaValue = clampedAlpha }
+            if view.isHidden != shouldHide { view.isHidden = shouldHide }
         }
     }
 }

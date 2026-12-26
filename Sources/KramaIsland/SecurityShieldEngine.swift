@@ -902,7 +902,7 @@ final class SecurityShieldEngine: ObservableObject {
         DispatchQueue.main.async {
             self.alertDismissWork?.cancel()
             self.alertDismissWork = nil
-            withAnimation(Motion.quick) {
+            withAnimation(Motion.islandCollapse) {
                 self.activeAlert = nil
             }
         }
@@ -1077,7 +1077,7 @@ final class SecurityShieldEngine: ObservableObject {
     private func presentInIsland(_ alert: SecurityAlert, playSound: Bool, autoDismissSeconds: TimeInterval? = nil) {
         DispatchQueue.main.async {
             self.alertDismissWork?.cancel()
-            withAnimation(Motion.spring) {
+            withAnimation(Motion.liveActivity) {
                 self.activeAlert = alert
             }
             if playSound {
@@ -1104,7 +1104,7 @@ final class SecurityShieldEngine: ObservableObject {
         let delay = seconds ?? Self.defaultDisplayDuration(for: alert.severity)
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.activeAlert?.id == alert.id, !self.isAlertHovered else { return }
-            withAnimation(Motion.quick) {
+            withAnimation(Motion.islandCollapse) {
                 self.activeAlert = nil
             }
         }

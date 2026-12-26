@@ -21,13 +21,11 @@ struct ShadeContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Environment(\.christmasAccent) private var christmasAccent
-    @Namespace private var navigationMotion
-    @State private var hoveredTab: ShadeTab?
     @State private var now = Date()
     @State private var copied: String?
     @State private var resizeHovering = false
     @State private var resizeStartSize: CGSize?
-    @State private var contentHeight: CGFloat = 144
+    @State private var measuredHeights: [String: CGFloat] = [:]
     @State private var showWidgets = false
     @State private var showBatteryDetails = false
     @State private var showMoreControls = false
@@ -35,10 +33,14 @@ struct ShadeContent: View {
     @State private var showMessageComposer = false
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
-    let preview: Bool
+    let displayID: CGDirectDisplayID
+    // A departing workspace keeps its original dimensions while the shell closes over it.
+    let activeLayout: IslandLayout
+    private var preview: Bool { activeLayout.mode == .expanded }
 
-    init(state: IslandState, preview: Bool = false) {
-        self.preview = preview
+    init(state: IslandState, displayID: CGDirectDisplayID, layout: IslandLayout) {
+        self.displayID = displayID
+        self.activeLayout = layout
         self.state = state
         self.shelf = state.shelf
         self.notes = state.notes
@@ -51,10 +53,6 @@ struct ShadeContent: View {
 
     private var availableTabs: [ShadeTab] { settings.availableTabs }
 
-    private var dockTabs: [ShadeTab] {
-        ShadeTab.dockTabs(available: availableTabs, compact: settings.compactDock, selected: effectiveTab)
-    }
-
     private var minimalHeader: Bool {
         effectiveTab == .home || effectiveTab == .calendar || effectiveTab == .music ||
         effectiveTab == .terminal || effectiveTab == .agents || effectiveTab == .notifications ||
@@ -66,13 +64,27 @@ struct ShadeContent: View {
     }
 
     private var transitionAnimation: Animation {
-        (reduceMotion || Motion.reduce) ? .easeInOut(duration: 0.10) : Motion.quick
+        (reduceMotion || Motion.reduce) ? Motion.reducedQuick : Motion.quick
+    }
+
+    private func estimatedInitialHeight(for tab: ShadeTab, scrollH: CGFloat, editing: Bool) -> CGFloat {
+        switch tab {
+        case .terminal: return scrollH
+        case .home: return editing ? min(scrollH, 240) : 120
+        case .music: return min(scrollH, 184)
+        case .calendar: return min(scrollH, 244)
+        case .controls: return min(scrollH, 270)
+        case .notifications: return min(scrollH, 228)
+        case .shelf: return min(scrollH, 196)
+        case .agents: return min(scrollH, 184)
+        case .notes: return min(scrollH, 230)
+        case .tasks: return min(scrollH, 216)
+        }
     }
 
     var body: some View {
-        let activeDisplayID = state.activeDisplayID
+        let activeDisplayID = displayID
         let activeGeo = state.geometry(for: activeDisplayID)
-        let activeLayout = state.layout(for: activeDisplayID)
         let activeSize = settings.sizeProfile(forDisplayID: activeDisplayID)
         let bodyW = activeLayout.bodyWidth(activeGeo)
         let isHorizontal = bodyW >= 500
@@ -94,10 +106,16 @@ struct ShadeContent: View {
         }
         let scrollH = budget.shadeScrollHeight(activeGeo)
         let isTallerThanDefault = activeSize.clampedHeight > IslandLayout.defaultShadeHeight + 1
-        let fittedHeight = gridVisible ? gridHeight : max(100, contentHeight)
+        let tabKey = effectiveTab.rawValue + (state.editingWidgets ? "-edit" : "")
+        let measured = measuredHeights[tabKey] ?? estimatedInitialHeight(for: effectiveTab, scrollH: scrollH, editing: state.editingWidgets)
+        let fittedHeight = gridVisible ? gridHeight : max(100, measured)
         let compact = settings.compactDock
         let height = isTallerThanDefault && !minimalHeader ? scrollH : min(scrollH, fittedHeight)
         let topPadding: CGFloat = compact ? (activeGeo.floatsBelowMenu ? 14 : 0) : 5
+        let effectiveReduceMotion = reduceMotion || Motion.reduce
+        let heightAnim: Animation? = state.isResizingIsland
+            ? nil
+            : (effectiveReduceMotion ? Motion.reducedOpacity : Motion.workspaceSwitch)
 
         return VStack(spacing: 0) {
             if !minimalHeader { headerBar.padding(.bottom, 9) }
@@ -106,12 +124,14 @@ struct ShadeContent: View {
                     switch effectiveTab {
                     case .home:
                         if !preview && state.editingWidgets {
-                            WidgetEditor(wide: isHorizontal) { state.editingWidgets = false }
+                            WidgetEditor(wide: isHorizontal) {
+                                withAnimation(Motion.workspaceSwitch) { state.editingWidgets = false }
+                            }
                         } else if settings.visibleWidgets.isEmpty {
                             VStack(spacing: 9) {
                                 Text("Choose what appears on Home").font(UI.title(13))
                                 PillButton(title: "Edit widgets", symbol: "square.grid.2x2", prominent: true) {
-                                    state.editingWidgets = true
+                                    withAnimation(Motion.workspaceSwitch) { state.editingWidgets = true }
                                 }
                             }.frame(maxWidth: .infinity, minHeight: 112)
                         } else {
@@ -154,27 +174,23 @@ struct ShadeContent: View {
                 .background(
                     GeometryReader { proxy in
                         Color.clear
-                            .onAppear { contentHeight = proxy.size.height }
-                            .onChange(of: proxy.size.height) { contentHeight = $0 }
+                            .onAppear { recordTabHeight(proxy.size.height, for: tabKey, animation: heightAnim) }
+                            .onChange(of: proxy.size.height) { recordTabHeight($0, for: tabKey, animation: heightAnim) }
                     }
                 )
             }
             .scrollIndicators(.automatic)
-            .id(effectiveTab.rawValue + (state.editingWidgets ? "-edit" : ""))
-            .transition(reduceMotion ? .opacity : .workspaceReveal)
+            .id(tabKey)
+            .transition(.islandContent(reduceMotion: effectiveReduceMotion))
             .frame(height: height)
-            .animation(reduceMotion || Motion.reduce ? nil : Motion.spring, value: height)
-            if activeLayout.dockHidden {
-                Color.clear.frame(height: 11)
-            } else {
-                navigationBar.padding(.top, (compact ? 11 : 14) + activeLayout.dockSpacing)
-            }
+            .animation(heightAnim, value: height)
+            Color.clear.frame(height: compact ? 11 : 14)
         }
         .padding(.horizontal, bodyW > 650 ? 20 : 16)
         .padding(.top, topPadding)
         .overlay(alignment: .topTrailing) {
             if compact {
-                workspaceMenu
+                ShadeWorkspaceMenu(state: state, displayID: displayID)
                     .padding(.trailing, 20)
                     .offset(y: -activeGeo.contentInset + (activeGeo.floatsBelowMenu ? 0 : 3))
             }
@@ -183,7 +199,7 @@ struct ShadeContent: View {
         .foregroundStyle(UI.primaryText)
         .overlay(alignment: .bottomTrailing) {
             if !preview && (!compact || effectiveTab.preferredWidth == nil) {
-                resizeGrip.padding(.bottom, activeLayout.dockInset)
+                resizeGrip
             }
         }
         .onReceive(clock) { now = $0 }
@@ -201,6 +217,15 @@ struct ShadeContent: View {
         }
         .onDisappear {
             networkVPN.stopLive()
+        }
+    }
+
+    private func recordTabHeight(_ value: CGFloat, for key: String, animation: Animation?) {
+        guard value > 1 else { return }
+        if abs((measuredHeights[key] ?? 0) - value) > 0.5 {
+            withAnimation(animation) {
+                measuredHeights[key] = value
+            }
         }
     }
 
@@ -301,163 +326,6 @@ struct ShadeContent: View {
         .overlay(Circle().strokeBorder(UI.controlEdge(theme: settings.islandTheme), lineWidth: 0.65))
         .help("Power: Lock Screen or Sleep Mac")
         .accessibilityLabel("Power options")
-    }
-
-    private var workspaceMenu: some View {
-        Menu {
-            ForEach(availableTabs) { tab in
-                Button { select(tab) } label: { Label(tab.title, systemImage: tab.symbol) }
-                    .keyboardShortcut(KeyEquivalent(tab.shortcut), modifiers: .command)
-            }
-            Divider()
-            Menu {
-                ForEach(IslandTheme.allCases) { theme in
-                    Button {
-                        Feedback.tap()
-                        settings.islandTheme = theme
-                    } label: {
-                        if settings.islandTheme == theme {
-                            Label(theme.title, systemImage: "checkmark")
-                        } else {
-                            Text(theme.title)
-                        }
-                    }
-                }
-            } label: {
-                Label("Theme (\(settings.islandTheme.title))", systemImage: "paintpalette")
-            }
-            Button("Edit Widgets…") { state.editWidgets(on: state.activeDisplayID) }
-            Button("Search…") { state.openLauncherFromShade() }
-            Button("Settings…") { SettingsWindowController.shared.show() }
-            Divider()
-            powerActions
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(UI.secondaryText)
-                .frame(width: 26, height: 22)
-                .overlay(alignment: .topTrailing) {
-                    if updater.available != nil {
-                        Circle().fill(UI.info).frame(width: 5, height: 5)
-                    }
-                }
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("All tabs, widgets, search, settings and power")
-        .accessibilityLabel("Island options")
-    }
-
-    private func select(_ tab: ShadeTab) {
-        if state.isShadeOpen { Feedback.tap() }
-        withAnimation(transitionAnimation) {
-            state.editingWidgets = false
-            state.openShade(on: state.activeDisplayID, tab: tab)
-        }
-    }
-
-    private var navigationBar: some View {
-        HStack(spacing: settings.compactDock ? 0 : 1) {
-            let width = state.layout(for: state.activeDisplayID).bodyWidth(state.geometry(for: state.activeDisplayID))
-            let named = settings.compactDock && settings.compactDockStyle == "labels" &&
-                        width >= CGFloat(dockTabs.count * 76 + 10)
-            ForEach(dockTabs) { tab in tabSegmentButton(tab, named: named) }
-            if !settings.compactDock { workspaceMenu }
-        }
-        .padding(.horizontal, 3)
-        .frame(height: state.layout(for: state.activeDisplayID).dockBarHeight)
-        .background {
-            if settings.islandTheme == .liquidGlass {
-                Capsule().fill(.clear).liquidGlassCapsule(tint: UI.glassObsidianMid.opacity(0.24), interactive: true)
-            } else {
-                Capsule().fill(UI.normalDockSurface)
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.8))
-            }
-        }
-        .background {
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { state.dockWidths[state.activeDisplayID] = proxy.size.width }
-                    .onChange(of: proxy.size.width) { state.dockWidths[state.activeDisplayID] = $0 }
-            }
-        }
-        .background {
-            if settings.islandTheme == .liquidGlass {
-                Capsule()
-                    .fill(Color.black)
-                    .shadow(color: .black.opacity(0.36), radius: 9, y: 3)
-                    .clipShape(InverseCapsuleShadowMask(), style: FillStyle(eoFill: true))
-            } else {
-                Capsule()
-                    .fill(Color.black)
-                    .shadow(color: .black.opacity(0.40), radius: 8, y: 3)
-            }
-        }
-        .fixedSize()
-        .animation(reduceMotion || Motion.reduce ? nil : Motion.spring, value: effectiveTab)
-    }
-
-    private func badgeCount(for tab: ShadeTab) -> Int {
-        if tab == .notifications && settings.notificationUnreadDot { return state.unreadCount }
-        if tab == .shelf && settings.shelfEnabled { return shelf.items.count }
-        return 0
-    }
-
-    private func tabSegmentButton(_ tab: ShadeTab, named: Bool = false) -> some View {
-        let selected = effectiveTab == tab
-        let compact = settings.compactDock
-        return Button { select(tab) } label: {
-            HStack(spacing: 4) {
-                Image(systemName: tab.symbol)
-                    .font(.system(size: compact ? 14 : 12, weight: selected ? .semibold : .medium))
-                    .frame(width: 16)
-                    .scaleEffect(hoveredTab == tab && !reduceMotion && !Motion.reduce ? 1.13 : 1)
-                if named || (selected && !compact) {
-                    Text(tab.title).font(UI.title(11)).lineLimit(1)
-                    if named, badgeCount(for: tab) > 0 { Color.clear.frame(width: 9, height: 1) }
-                }
-            }
-            .padding(.horizontal, compact ? (named ? 7 : 11) : (selected ? 7 : 5))
-            .frame(height: compact ? 26 : 28)
-            .foregroundStyle(selected ? UI.primaryText : UI.secondaryText)
-            .background {
-                if selected {
-                    Capsule().fill(.white.opacity(settings.islandTheme == .liquidGlass ? 0.20 : 0.17))
-                        .matchedGeometryEffect(id: "tab", in: navigationMotion)
-                }
-                if hoveredTab == tab {
-                    if settings.islandTheme == .liquidGlass {
-                        Capsule().fill(UI.info.opacity(0.14))
-                            .shadow(color: UI.info.opacity(0.55), radius: 7)
-                    } else {
-                        Capsule().fill(Color.white.opacity(0.09))
-                    }
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                let count = badgeCount(for: tab)
-                if count > 0 {
-                    Text(count > 99 ? "99+" : String(count))
-                        .font(.system(size: 8, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 3).frame(minWidth: 13, minHeight: 13)
-                        .background(Color.blue, in: Capsule())
-                        .offset(x: named ? -2 : 1, y: named ? 6 : -3)
-                        .allowsHitTesting(false)
-                }
-            }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(MonoPressableButtonStyle())
-        .onHover { inside in
-            if inside { hoveredTab = tab } else if hoveredTab == tab { hoveredTab = nil }
-        }
-        .animation(UI.smoothTransition, value: hoveredTab)
-        .help("\(tab.title) (⌘\(String(tab.shortcut)))")
-        .accessibilityLabel(tab.title)
-        .accessibilityValue(badgeCount(for: tab) > 0 ? String(badgeCount(for: tab)) : "")
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: - Tab 1: Horizontal Controls (2 Balanced Monochrome Columns)
@@ -2158,5 +2026,234 @@ struct NotificationRow: View {
             Button("Mute \(note.appName) Notifications", action: onMuteApp)
             Button("Dismiss", action: onDismiss)
         }
+    }
+}
+
+// MARK: - Detached Floating Navigation Dock & Workspace Menu
+
+/// Shared overflow workspace menu used in both compact header overlay and full-dock mode.
+struct ShadeWorkspaceMenu: View {
+    @ObservedObject var state: IslandState
+    let displayID: CGDirectDisplayID
+    @ObservedObject var settings = AppSettings.shared
+    @ObservedObject var updater = Updater.shared
+
+    var body: some View {
+        Menu {
+            ForEach(settings.availableTabs) { tab in
+                Button {
+                    if state.isShadeOpen { Feedback.tap() }
+                    withAnimation(Motion.workspaceSwitch) {
+                        state.editingWidgets = false
+                        state.openShade(on: displayID, tab: tab)
+                    }
+                } label: {
+                    Label(tab.title, systemImage: tab.symbol)
+                }
+                .keyboardShortcut(KeyEquivalent(tab.shortcut), modifiers: .command)
+            }
+            Divider()
+            Menu {
+                ForEach(IslandTheme.allCases) { theme in
+                    Button {
+                        Feedback.tap()
+                        settings.islandTheme = theme
+                    } label: {
+                        if settings.islandTheme == theme {
+                            Label(theme.title, systemImage: "checkmark")
+                        } else {
+                            Text(theme.title)
+                        }
+                    }
+                }
+            } label: {
+                Label("Theme (\(settings.islandTheme.title))", systemImage: "paintpalette")
+            }
+            Button("Edit Widgets…") { state.editWidgets(on: displayID) }
+            Button("Search…") { state.openLauncherFromShade() }
+            Button("Settings…") { SettingsWindowController.shared.show() }
+            Divider()
+            Button {
+                state.closeShade()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { QuickSystem.lockScreen() }
+            } label: {
+                Label("Lock Screen (⌃⌥L)", systemImage: "lock.fill")
+            }
+            Button {
+                state.closeShade()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { QuickSystem.sleepMac() }
+            } label: {
+                Label("Sleep Mac", systemImage: "moon.zzz.fill")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(UI.secondaryText)
+                .frame(width: 26, height: 22)
+                .overlay(alignment: .topTrailing) {
+                    if updater.available != nil {
+                        Circle().fill(UI.info).frame(width: 5, height: 5)
+                    }
+                }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("All tabs, widgets, search, settings and power")
+        .accessibilityLabel("Island options")
+    }
+}
+
+/// Detached floating navigation dock positioned outside the shell's clip mask so macOS 26+
+/// `NSGlassEffectView` refraction stays 100% unmasked while moving in lockstep with the island.
+struct FloatingNavigationDock: View {
+    @ObservedObject var state: IslandState
+    let displayID: CGDirectDisplayID
+    let preview: Bool
+    @ObservedObject var settings = AppSettings.shared
+    @ObservedObject var shelf: ShelfStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Namespace private var navigationMotion
+    @State private var hoveredTab: ShadeTab?
+
+    init(state: IslandState, displayID: CGDirectDisplayID, preview: Bool = false) {
+        self.state = state
+        self.displayID = displayID
+        self.preview = preview
+        self.shelf = state.shelf
+    }
+
+    private var availableTabs: [ShadeTab] { settings.availableTabs }
+
+    private var effectiveTab: ShadeTab {
+        !preview && availableTabs.contains(state.shadeTab) ? state.shadeTab : .home
+    }
+
+    private var dockTabs: [ShadeTab] {
+        ShadeTab.dockTabs(available: availableTabs, compact: settings.compactDock, selected: effectiveTab)
+    }
+
+    private func select(_ tab: ShadeTab) {
+        if state.isShadeOpen { Feedback.tap() }
+        withAnimation(Motion.workspaceSwitch) {
+            state.editingWidgets = false
+            state.openShade(on: displayID, tab: tab)
+        }
+    }
+
+    private func badgeCount(for tab: ShadeTab) -> Int {
+        if tab == .notifications && settings.notificationUnreadDot { return state.unreadCount }
+        if tab == .shelf && settings.shelfEnabled { return shelf.items.count }
+        return 0
+    }
+
+    var body: some View {
+        let layout = state.layout(for: displayID)
+        let geo = state.geometry(for: displayID)
+        let width = layout.bodyWidth(geo)
+        let named = settings.compactDock && settings.compactDockStyle == "labels" &&
+                    width >= CGFloat(dockTabs.count * 76 + 10)
+        let effectiveReduceMotion = reduceMotion || Motion.reduce
+        let translucent = settings.islandTheme == .liquidGlass && !reduceTransparency
+
+        HStack(spacing: settings.compactDock ? 0 : 1) {
+            ForEach(dockTabs) { tab in tabSegmentButton(tab, named: named, reduceMotion: effectiveReduceMotion) }
+            if !settings.compactDock { ShadeWorkspaceMenu(state: state, displayID: displayID) }
+        }
+        .padding(.horizontal, 3)
+        .frame(height: layout.dockBarHeight)
+        .background {
+            if settings.islandTheme == .liquidGlass {
+                Capsule().fill(.clear).liquidGlassCapsule(tint: UI.glassObsidianMid.opacity(0.24), interactive: true)
+            } else {
+                Capsule().fill(UI.normalDockSurface)
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.8))
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { recordDockWidth(proxy.size.width) }
+                    .onChange(of: proxy.size.width) { recordDockWidth($0) }
+            }
+        }
+        .background {
+            if translucent {
+                Capsule()
+                    .fill(Color.black)
+                    .shadow(color: .black.opacity(0.36), radius: 9, y: 3)
+                    .clipShape(InverseCapsuleShadowMask(), style: FillStyle(eoFill: true))
+            } else {
+                Capsule()
+                    .fill(Color.black)
+                    .shadow(color: .black.opacity(0.40), radius: 8, y: 3)
+            }
+        }
+        .fixedSize()
+        .animation(effectiveReduceMotion ? Motion.reducedOpacity : Motion.workspaceSwitch, value: effectiveTab)
+    }
+
+    private func recordDockWidth(_ width: CGFloat) {
+        guard width > 1 else { return }
+        if abs((state.dockWidths[displayID] ?? 0) - width) > 0.5 {
+            state.dockWidths[displayID] = width
+        }
+    }
+
+    private func tabSegmentButton(_ tab: ShadeTab, named: Bool = false, reduceMotion: Bool) -> some View {
+        let selected = effectiveTab == tab
+        let compact = settings.compactDock
+        return Button { select(tab) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: compact ? 14 : 12, weight: selected ? .semibold : .medium))
+                    .frame(width: 16)
+                    .scaleEffect(hoveredTab == tab && !reduceMotion ? 1.13 : 1)
+                if named || (selected && !compact) {
+                    Text(tab.title).font(UI.title(11)).lineLimit(1)
+                    if named, badgeCount(for: tab) > 0 { Color.clear.frame(width: 9, height: 1) }
+                }
+            }
+            .padding(.horizontal, compact ? (named ? 7 : 11) : (selected ? 7 : 5))
+            .frame(height: compact ? 26 : 28)
+            .foregroundStyle(selected ? UI.primaryText : UI.secondaryText)
+            .background {
+                if selected {
+                    Capsule().fill(.white.opacity(settings.islandTheme == .liquidGlass ? 0.20 : 0.17))
+                        .matchedGeometryEffect(id: "tab", in: navigationMotion)
+                }
+                if hoveredTab == tab {
+                    if settings.islandTheme == .liquidGlass {
+                        Capsule().fill(UI.info.opacity(0.14))
+                            .shadow(color: UI.info.opacity(0.55), radius: 7)
+                    } else {
+                        Capsule().fill(Color.white.opacity(0.09))
+                    }
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                let count = badgeCount(for: tab)
+                if count > 0 {
+                    Text(count > 99 ? "99+" : String(count))
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 3).frame(minWidth: 13, minHeight: 13)
+                        .background(Color.blue, in: Capsule())
+                        .offset(x: named ? -2 : 1, y: named ? 6 : -3)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(MonoPressableButtonStyle())
+        .onHover { inside in
+            if inside { hoveredTab = tab } else if hoveredTab == tab { hoveredTab = nil }
+        }
+        .animation(UI.smoothTransition, value: hoveredTab)
+        .help("\(tab.title) (⌘\(String(tab.shortcut)))")
+        .accessibilityLabel(tab.title)
+        .accessibilityValue(badgeCount(for: tab) > 0 ? String(badgeCount(for: tab)) : "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Stable shortcuts apply to both the five-icon dock and the full list of workspaces.
+/// Stable shortcuts apply to both the compact dock and the full list of workspaces.
 enum ShadeTab: String, CaseIterable, Identifiable {
     case home, music, calendar, shelf, agents, notifications, controls, notes, tasks, terminal
 
@@ -124,22 +124,41 @@ struct WorkspaceSwipe {
     }
 }
 
-/// Keep the blur on the entering content only. The shell and dock keep sharp edges.
+/// Move content inside the shell without blurring controls or text.
 struct WorkspaceReveal: ViewModifier {
     let hidden: Bool
+    var scale: CGFloat = 0.96
+    var yOffset: CGFloat = 6
+
     func body(content: Content) -> some View {
         content
             .opacity(hidden ? 0 : 1)
-            .scaleEffect(hidden ? 0.94 : 1, anchor: .top)
-            .blur(radius: hidden ? 5 : 0)
+            .scaleEffect(hidden ? scale : 1, anchor: .top)
+            .offset(y: hidden ? yOffset : 0)
     }
 }
 
 extension AnyTransition {
-    static var workspaceReveal: AnyTransition {
-        guard !Motion.reduce else { return .opacity }
-        let appear = AnyTransition.modifier(active: WorkspaceReveal(hidden: true), identity: WorkspaceReveal(hidden: false))
-        return .asymmetric(insertion: appear.animation(.easeOut(duration: 0.24).delay(0.045)),
-                           removal: .opacity.animation(.easeOut(duration: 0.085)))
+    static var workspaceReveal: AnyTransition { islandContent(reduceMotion: Motion.reduce) }
+
+    static func islandContent(reduceMotion: Bool, compact: Bool = false) -> AnyTransition {
+        if reduceMotion || Motion.reduce {
+            return .asymmetric(
+                insertion: .opacity.animation(Motion.reducedOpacity),
+                removal: .opacity.animation(Motion.reducedQuick)
+            )
+        }
+        let enter = AnyTransition.modifier(
+            active: WorkspaceReveal(hidden: true, scale: compact ? 0.97 : 0.96, yOffset: compact ? 3.5 : 6),
+            identity: WorkspaceReveal(hidden: false, scale: 1, yOffset: 0)
+        )
+        let exit = AnyTransition.modifier(
+            active: WorkspaceReveal(hidden: true, scale: 0.97, yOffset: compact ? -2.5 : -4),
+            identity: WorkspaceReveal(hidden: false, scale: 1, yOffset: 0)
+        )
+        return .asymmetric(
+            insertion: enter.animation(compact ? Motion.compactResize : Motion.contentReveal),
+            removal: exit.animation(Motion.contentRetreat)
+        )
     }
 }

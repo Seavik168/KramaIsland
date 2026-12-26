@@ -88,7 +88,7 @@ enum Version {
 final class Updater: ObservableObject {
     static let shared = Updater()
 
-    static let repo = "Seavik2142/KramaIsland"
+    static let repo = "Seavik168/KramaIsland"
     static let releasesPage = URL(string: "https://github.com/\(repo)/releases")!
     /// `KRAMAISLAND_UPDATE_FEED=<url>` points the checker at another JSON (a `file://` one for tests).
     static let feedURL: URL = {

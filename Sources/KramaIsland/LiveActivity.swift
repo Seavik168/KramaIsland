@@ -50,7 +50,7 @@ final class ActivityCenter: ObservableObject {
                 self.stickies[activity.id] = activity
                 let first = !self.announced.contains(activity.id)
                 self.announced.insert(activity.id)
-                withAnimation(first ? Motion.spring : nil) { self.sticky = activity }
+                withAnimation(first ? Motion.compactResize : nil) { self.sticky = activity }
                 if first {
                     self.present(activity, for: Self.stickyHUDSeconds)
                 } else if self.current?.id == activity.id {
@@ -64,12 +64,12 @@ final class ActivityCenter: ObservableObject {
 
     private func present(_ activity: LiveActivity, for seconds: TimeInterval) {
         let replacing = current?.id != activity.id
-        withAnimation(replacing ? Motion.spring : nil) { current = activity }
+        withAnimation(replacing ? Motion.liveActivity : nil) { current = activity }
         dismissWork?.cancel()
         guard seconds > 0 else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.current?.id == activity.id else { return }
-            withAnimation(Motion.quick) { self.current = nil }
+            withAnimation(Motion.islandCollapse) { self.current = nil }
         }
         dismissWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
@@ -80,12 +80,12 @@ final class ActivityCenter: ObservableObject {
         DispatchQueue.main.async {
             guard let id else {
                 self.dismissWork?.cancel()
-                withAnimation(Motion.quick) { self.current = nil }
+                withAnimation(Motion.islandCollapse) { self.current = nil }
                 return
             }
             self.stickies[id] = nil
             self.announced.remove(id)
-            withAnimation(Motion.quick) {
+            withAnimation(Motion.islandCollapse) {
                 if self.current?.id == id { self.dismissWork?.cancel(); self.current = nil }
                 if self.sticky?.id == id { self.sticky = self.stickies.values.first }
             }
@@ -99,7 +99,7 @@ final class ActivityCenter: ObservableObject {
             self.dismissWork?.cancel()
             self.stickies.removeAll()
             self.announced.removeAll()
-            withAnimation(Motion.quick) { self.current = nil; self.sticky = nil }
+            withAnimation(Motion.islandCollapse) { self.current = nil; self.sticky = nil }
         }
     }
 
@@ -115,7 +115,7 @@ final class ActivityCenter: ObservableObject {
             }
             self.stickies[id] = nil
             self.dismissWork?.cancel()
-            withAnimation(Motion.quick) {
+            withAnimation(Motion.islandCollapse) {
                 self.current = nil
                 if self.sticky?.id == id { self.sticky = self.stickies.values.first }
             }

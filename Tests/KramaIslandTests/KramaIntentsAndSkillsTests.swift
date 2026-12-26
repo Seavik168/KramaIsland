@@ -3,7 +3,8 @@ import XCTest
 
 final class KramaIntentsAndSkillsTests: XCTestCase {
     @MainActor func testIntentDispatcherControlsTimerAndCustomActivity() {
-        let state = IslandState()
+        // The sample notification must not outlive this test in the app-wide HUD.
+        let state = IslandState(activities: ActivityCenter())
         let startMsg = KramaIntentDispatcher.startTimer(minutes: 15, on: state)
         XCTAssertTrue(startMsg.contains("15-minute"))
         XCTAssertTrue(state.timer.isActive)

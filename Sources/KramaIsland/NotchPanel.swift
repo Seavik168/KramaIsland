@@ -207,8 +207,15 @@ final class NotchPanel: NSPanel {
 
         switch layout.mode {
         case .collapsed, .compact:
-            width = max(layout.surfaceWidth(geometry), rendered.width)
-            height = max(layout.compactHeight(geometry), rendered.height)
+            // The last measured size can still belong to the open panel. Release those
+            // clicks immediately while it recedes, preserving the cover's hover caption.
+            width = layout.surfaceWidth(geometry)
+            if layout.mode == .compact, displayID == state.activeDisplayID,
+               state.mediaHover == .artwork, abs(rendered.width - width) < 1 {
+                height = max(layout.compactHeight(geometry), rendered.height)
+            } else {
+                height = layout.compactHeight(geometry)
+            }
             horizontalPad = 6 + extraMargin
             bottomPad = 4 + extraMargin
         default:
@@ -327,8 +334,9 @@ final class NotchPanelManager {
             panel.orderOut(nil)
             panel.close()
             panels.removeValue(forKey: id)
-            state.renderedSurfaceSizes.removeValue(forKey: id)
-            state.dockWidths.removeValue(forKey: id)
+            if hoveredDisplayID == id { hoveredDisplayID = nil }
+            if dragApproachDisplayID == id { dragApproachDisplayID = nil }
+            state.removePanelState(for: id)
         }
 
         // Create or reposition panels for every active target display.
@@ -490,6 +498,10 @@ final class NotchPanelManager {
     }
 
     private func layoutChanged() {
+        if state.layout.isOpen || state.isSmartTilingVisible || state.isDragTargeted ||
+            state.visibleBanner != nil || state.securityAlert != nil {
+            hoveredDisplayID = nil
+        }
         var needsGuard = false
         for (id, panel) in panels {
             panel.applyLayoutOrder()
@@ -652,11 +664,17 @@ final class NotchPanelManager {
             }
         }
 
-        guard driveHover, !state.layout.isOpen, !state.isSmartTilingVisible else { return }
+        guard driveHover, !state.layout.isOpen, !state.isSmartTilingVisible else {
+            if state.layout.isOpen || state.isSmartTilingVisible {
+                hoveredDisplayID = nil
+            }
+            return
+        }
 
         // Instant magnetic reveal of the AirDrop | File Shelf | Scan File drop zones when dragging a file near the notch.
         if fileDragging, AppSettings.shared.airDropEnabled || AppSettings.shared.shelfEnabled || AppSettings.shared.securityGuardEnabled {
             if let hit = hitDisplayID {
+                hoveredDisplayID = nil
                 if dragApproachDisplayID != hit || !state.isDragTargeted {
                     dragApproachDisplayID = hit
                     state.setDragTargeted(true, on: hit)

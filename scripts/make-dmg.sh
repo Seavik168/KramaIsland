@@ -28,7 +28,7 @@ if (( $# > 1 )) || [[ "${1:-}" == -* ]]; then
   echo "Usage: scripts/make-dmg.sh [version] [--app-only]" >&2
   exit 2
 fi
-VERSION="${1:-1.6.32}"
+VERSION="${1:-1.6.33}"
 BUILD="$(date +%Y%m%d%H%M)"
 APP="dist/KramaIsland.app"
 DMG_ROOT="dist/dmg-root"
@@ -159,7 +159,9 @@ IDENTITY_FILE="Resources/release-identity.sha1"
 EXPECTED_ROOT="$(tr -d '[:space:]' < "$IDENTITY_FILE" 2>/dev/null || true)"
 DEVID="$(security find-identity -v -p codesigning 2>/dev/null | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"' || true)"
 NOTARIZE=0
+DMG_SIGN_ARGS=()
 if [[ -n "$DEVID" ]]; then
+  DMG_SIGN_ARGS=(--timestamp --sign "$DEVID")
   sign_widget --options runtime --timestamp --sign "$DEVID"
   codesign --force --options runtime --timestamp --sign "$DEVID" "$APP/Contents/Frameworks/libMediaRemoteAdapter.dylib"
   codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$DEVID" "$APP"
@@ -183,6 +185,7 @@ elif KEYCHAIN="$(scripts/signing-identity.sh --unlock 2>/dev/null)"; then
   sign_widget --sign "KramaIsland Developer" --keychain "$KEYCHAIN"
   codesign --force --sign "KramaIsland Developer" --keychain "$KEYCHAIN" "$APP/Contents/Frameworks/libMediaRemoteAdapter.dylib"
   codesign --force --sign "KramaIsland Developer" --keychain "$KEYCHAIN" "$APP"
+  DMG_SIGN_ARGS=(--timestamp=none --sign "KramaIsland Developer" --keychain "$KEYCHAIN")
   echo "  signed with \"KramaIsland Developer\" (stable identity, permission grants survive updates)"
   ROOT="$(codesign -dr - "$APP" 2>&1 | sed -n 's/.*certificate root = H"\([0-9a-f]*\)".*/\1/p')"
   if [[ -z "$ROOT" ]]; then
@@ -229,6 +232,10 @@ cp Resources/dmg-readme.txt "$DMG_ROOT/Read me first.txt"
 rm -f "$DMG"
 hdiutil create -volname "KramaIsland" -srcfolder "$DMG_ROOT" -ov -format UDZO -fs HFS+ -quiet "$DMG"
 rm -rf "$DMG_ROOT"
+if (( ${#DMG_SIGN_ARGS[@]} )); then
+  codesign --force "${DMG_SIGN_ARGS[@]}" "$DMG"
+  codesign --verify --verbose=1 "$DMG"
+fi
 if [[ "$NOTARIZE" == 1 ]]; then
   echo "▸ notarizing $DMG"
   xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
