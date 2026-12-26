@@ -299,6 +299,33 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: codexFile), broken)
     }
 
+    func testSettingsPaneSearchMatchesFeaturesAndKeywords() {
+        XCTAssertEqual(SettingsPane.matching("").count, SettingsPane.allCases.count)
+        XCTAssertTrue(SettingsPane.matching("notification").contains(.notifications))
+        XCTAssertTrue(SettingsPane.matching("iphone mirroring").contains(.notifications))
+        XCTAssertTrue(SettingsPane.matching("otp").contains(.notifications))
+        XCTAssertTrue(SettingsPane.matching("gemini").contains(.agents))
+        XCTAssertTrue(SettingsPane.matching("codex hooks").contains(.agents))
+        XCTAssertTrue(SettingsPane.matching("pocket").contains(.modules))
+        XCTAssertTrue(SettingsPane.matching("terminal").contains(.modules))
+        XCTAssertTrue(SettingsPane.matching("spectrum").contains(.modules))
+        XCTAssertTrue(SettingsPane.matching("speech").contains(.permissions))
+        XCTAssertTrue(SettingsPane.matching("microphone").contains(.permissions))
+        XCTAssertTrue(SettingsPane.matching("tiling grid").contains(.general))
+        XCTAssertTrue(SettingsPane.matching("nonexistent-xyz").isEmpty)
+    }
+
+    func testSpeechAndMicrophonePermissionsExposeValidTCCMetadata() {
+        XCTAssertTrue(Permission.hardwareCases.contains(.microphone))
+        XCTAssertTrue(Permission.hardwareCases.contains(.speechRecognition))
+        XCTAssertEqual(Permission.microphone.tccService, "Microphone")
+        XCTAssertEqual(Permission.speechRecognition.tccService, "SpeechRecognition")
+        XCTAssertEqual(Permission.microphone.pane, PrivacyPane.microphone)
+        XCTAssertEqual(Permission.speechRecognition.pane, PrivacyPane.speechRecognition)
+        XCTAssertTrue(Permission.microphone.hasPrompt)
+        XCTAssertTrue(Permission.speechRecognition.hasPrompt)
+    }
+
     func testWorkspaceKeysRespectDisabledTabs() {
         XCTAssertEqual(ShadeTab.globalTab(for: 25, in: ShadeTab.allCases), .terminal)
         XCTAssertNil(ShadeTab.globalTab(for: 26, in: [.home, .shelf]))

@@ -50,7 +50,6 @@ final class SettingsWindowController {
             w.center()
             NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
                 IslandState.shared?.setSizePreview(false)
-                FaceScanEngine.shared.cancelSettingsChanges()
             }
             window = w
         }
@@ -61,15 +60,31 @@ final class SettingsWindowController {
 
 // MARK: - Sidebar model
 
-private enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, mouseSound, faceScan, security, modules, visibility, permissions, updates, about
+enum SettingsGroup: String, CaseIterable, Identifiable {
+    case island = "Island"
+    case protection = "Protection"
+    case system = "Audio & System"
+
+    var id: String { rawValue }
+}
+
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general, notifications, modules, agents, visibility, security, permissions, mouseSound, updates, about
 
     var id: String { rawValue }
 
+    var group: SettingsGroup {
+        switch self {
+        case .general, .notifications, .modules, .agents, .visibility: return .island
+        case .security, .permissions: return .protection
+        case .mouseSound, .updates, .about: return .system
+        }
+    }
+
     var sidebarTitle: String {
         switch self {
+        case .modules: return "Modules"
         case .mouseSound: return "Mouse Sound"
-        case .faceScan: return "Face Scan"
         case .security: return "Security"
         case .permissions: return "Privacy"
         default: return title
@@ -79,12 +94,13 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: return "General"
-        case .mouseSound: return "Mouse Click Sounds"
-        case .faceScan: return "Face Scan"
-        case .security: return "Security Guard"
-        case .modules: return "Modules"
+        case .notifications: return "Notifications"
+        case .modules: return "Modules & Workspaces"
+        case .agents: return "Agents"
         case .visibility: return "Visibility"
+        case .security: return "Security Guard"
         case .permissions: return "Privacy & Permissions"
+        case .mouseSound: return "Mouse Click Sounds"
         case .updates: return "Updates"
         case .about: return "About"
         }
@@ -92,43 +108,83 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .general: return "Island sizing, startup behavior, global shortcut, window tiling, and appearance."
-        case .mouseSound: return "Studio-crafted acoustic feedback for left and right clicks with independent tone control."
-        case .faceScan: return "Unlock private items in KramaIsland with a face match, Touch ID or your Mac password."
+        case .general: return "Island sizing, startup shortcuts, dock navigation, window tiling, and appearance."
+        case .notifications: return "Live banner mirroring, native banner takeover, iPhone Mirroring alerts, OTP copy, and muted apps."
+        case .modules: return "Volume & battery alerts, media spectrum, Shelf Pocket, Focus Timer, and Terminal."
+        case .agents: return "Automatic hook connection and activity display for Codex, Claude Code, and Gemini CLI."
+        case .visibility: return "Multi-display placement, island position, Quiet Mode, and full-screen auto-hide."
         case .security: return "On-device file threat scanning, persistence guard, remote intrusion monitor, and macOS posture."
-        case .modules: return "Live activities, notification capture, volume & battery alerts, and shade widgets."
-        case .visibility: return "Display placement, Quiet Mode, breakthrough alerts, and full-screen auto-hide."
-        case .permissions: return "On-device privacy controls, macOS permission grants, and local data."
+        case .permissions: return "On-device privacy controls, macOS permission grants, browser bridges, and local data."
+        case .mouseSound: return "Studio-crafted acoustic feedback for left and right clicks with independent tone control."
         case .updates: return "Check GitHub Releases and install signed updates in place."
-        case .about: return "Version details, signing certificate, and open-source links."
+        case .about: return "Version details, signing certificate, and open-source licenses."
         }
     }
 
     var symbol: String {
         switch self {
         case .general: return "gearshape.fill"
-        case .mouseSound: return "computermouse.fill"
-        case .faceScan: return "faceid"
-        case .security: return "checkmark.shield.fill"
+        case .notifications: return "bell.badge.fill"
         case .modules: return "square.grid.2x2.fill"
+        case .agents: return "sparkles"
         case .visibility: return "eye.fill"
+        case .security: return "checkmark.shield.fill"
         case .permissions: return "lock.shield.fill"
+        case .mouseSound: return "computermouse.fill"
         case .updates: return "arrow.down.circle.fill"
-        case .about: return "sparkles"
+        case .about: return "info.circle.fill"
         }
     }
 
     var tint: Color {
         switch self {
         case .general: return Color(red: 0.45, green: 0.52, blue: 0.62)
-        case .mouseSound: return Color(red: 0.18, green: 0.66, blue: 0.88)
-        case .faceScan: return Color(red: 0.16, green: 0.78, blue: 0.54)
-        case .security: return Color(red: 0.92, green: 0.30, blue: 0.32)
+        case .notifications: return Color(red: 0.96, green: 0.34, blue: 0.36)
         case .modules: return Color(red: 0.38, green: 0.48, blue: 0.98)
+        case .agents: return Color(red: 0.24, green: 0.78, blue: 0.64)
         case .visibility: return Color(red: 0.68, green: 0.44, blue: 0.98)
+        case .security: return Color(red: 0.92, green: 0.30, blue: 0.32)
         case .permissions: return Color(red: 0.22, green: 0.78, blue: 0.46)
+        case .mouseSound: return Color(red: 0.18, green: 0.66, blue: 0.88)
         case .updates: return Color(red: 0.16, green: 0.60, blue: 1.00)
         case .about: return Color(red: 0.95, green: 0.56, blue: 0.18)
+        }
+    }
+
+    var searchKeywords: [String] {
+        switch self {
+        case .general:
+            return ["size", "width", "height", "startup", "login", "hello", "shortcut", "hotkey", "launcher", "dock", "swipe", "hover", "widgets", "tiling", "snap", "grid", "gap", "accent", "glass", "translucent", "christmas", "haptics", "sound"]
+        case .notifications:
+            return ["notification", "notifications", "inbox", "banner", "otp", "2fa", "iphone", "mirroring", "continuity", "mute", "muted", "chime", "unread", "history", "preview", "replace"]
+        case .modules:
+            return ["volume", "brightness", "battery", "chime", "music", "now playing", "spectrum", "airpods", "bluetooth", "downloads", "calendar", "weather", "timer", "pomodoro", "focus", "break", "clipboard", "airdrop", "shelf", "pocket", "convert", "terminal", "zsh", "swiftterm", "live activity"]
+        case .agents:
+            return ["agent", "codex", "claude", "gemini", "hooks", "connect", "auto", "permission", "review", "chart", "activity", "sessions"]
+        case .visibility:
+            return ["display", "monitor", "screen", "notch", "position", "quiet", "focus", "fullscreen", "video", "hide", "breakthrough"]
+        case .security:
+            return ["virus", "malware", "hidden", "scan", "patched", "firewall", "posture", "rat", "intrusion", "persistence", "downloads"]
+        case .permissions:
+            return ["privacy", "accessibility", "full disk", "calendar", "camera", "microphone", "speech", "dictation", "teleprompter", "audio", "bluetooth", "automation", "offline", "clipboard", "reset", "clear", "data"]
+        case .mouseSound:
+            return ["mouse", "click", "tone", "pebble", "pitch", "left", "right", "acoustic"]
+        case .updates:
+            return ["update", "version", "release", "github", "dmg", "download", "relaunch"]
+        case .about:
+            return ["version", "author", "seavik", "license", "mit", "swiftterm", "signing", "certificate", "github"]
+        }
+    }
+
+    static func matching(_ query: String) -> [SettingsPane] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return allCases }
+        let terms = trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
+        return allCases.filter { pane in
+            let haystack = ([pane.title, pane.sidebarTitle, pane.subtitle, pane.group.rawValue] + pane.searchKeywords)
+                .joined(separator: " ")
+                .lowercased()
+            return terms.allSatisfy { haystack.contains($0) }
         }
     }
 }
@@ -141,6 +197,9 @@ struct SettingsView: View {
     @ObservedObject private var updater = Updater.shared
     @ObservedObject private var volume = VolumeController.shared
     @ObservedObject private var security = SecurityShieldEngine.shared
+    @AppStorage("homeFocusMinutes") private var homeFocusMinutes = 10
+    @AppStorage("homeBreakMinutes") private var homeBreakMinutes = 5
+    @State private var searchQuery = ""
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var recording = false
     @State private var accent: Color = Theme.accent
@@ -207,40 +266,111 @@ struct SettingsView: View {
 
     // MARK: - Sidebar
 
+    private var filteredPanes: [SettingsPane] {
+        SettingsPane.matching(searchQuery)
+    }
+
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let matches = filteredPanes
+        let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        return VStack(alignment: .leading, spacing: 0) {
             // App brand header below the traffic lights
             HStack(spacing: 10) {
                 Image(nsImage: BrandIcon.image)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("KramaIsland")
                         .font(.system(size: 13.5, weight: .bold))
-                    HStack(spacing: 5) {
-                        Text("v\(Updater.currentVersion)")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
+                    Text("v\(Updater.currentVersion)")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.top, 38)
-            .padding(.bottom, 16)
+            .padding(.top, 36)
+            .padding(.bottom, 12)
 
-            VStack(spacing: 3) {
-                ForEach(SettingsPane.allCases) { pane in
-                    sidebarRow(pane)
+            // Quick settings filter
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                TextField("Search settings…", text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11.5))
+                if !searchQuery.isEmpty {
+                    Button {
+                        searchQuery = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5.5)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
             .padding(.horizontal, 10)
+            .padding(.bottom, 12)
 
-            Spacer()
+            ScrollView(showsIndicators: false) {
+                if matches.isEmpty {
+                    VStack(spacing: 8) {
+                        Text("No matching settings")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Button("Clear Search") { searchQuery = "" }
+                            .controlSize(.small)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                } else if isSearching {
+                    VStack(spacing: 2.5) {
+                        ForEach(matches) { pane in
+                            sidebarRow(pane)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(SettingsGroup.allCases) { group in
+                            let items = SettingsPane.allCases.filter { $0.group == group }
+                            VStack(alignment: .leading, spacing: 2.5) {
+                                Text(group.rawValue.uppercased())
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .tracking(0.55)
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.bottom, 2)
+                                ForEach(items) { pane in
+                                    sidebarRow(pane)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 10)
+                }
+            }
+
+            Spacer(minLength: 0)
 
             Divider().padding(.horizontal, 12)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
+                SidebarFooterButton(symbol: "macwindow", title: "Open", helpText: "Open KramaIsland Shade") {
+                    IslandState.shared?.openShade()
+                }
                 SidebarFooterButton(symbol: "arrow.clockwise", title: "Restart", helpText: "Restart KramaIsland") {
                     QuickSystem.relaunch()
                 }
@@ -251,13 +381,21 @@ struct SettingsView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
         }
-        .frame(width: 216)
+        .frame(width: 224)
         .frame(maxHeight: .infinity)
         .background(SidebarBackdrop())
+        .onChange(of: searchQuery) { query in
+            let next = SettingsPane.matching(query)
+            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               let first = next.first, !next.contains(activePane) {
+                router.tab = first.rawValue
+            }
+        }
     }
 
     private func sidebarRow(_ pane: SettingsPane) -> some View {
         let selected = activePane == pane
+        let agentFeed = IslandState.shared?.agentFeed
         return Button {
             router.tab = pane.rawValue
         } label: {
@@ -270,8 +408,17 @@ struct SettingsView: View {
                 Text(pane.sidebarTitle)
                     .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
                     .foregroundStyle(selected ? .primary : .secondary)
+                    .lineLimit(1)
                 Spacer()
-                if pane == .security, security.unacknowledgedThreatCount > 0 {
+                if pane == .notifications, settings.notificationsEnabled, notificationEngine == .needsPermission {
+                    Circle().fill(Color.orange).frame(width: 6.5, height: 6.5)
+                } else if pane == .agents, let agentFeed {
+                    if agentFeed.connectedCount > 0 {
+                        Circle().fill(Color(red: 0.19, green: 0.82, blue: 0.35)).frame(width: 6.5, height: 6.5)
+                    } else if !agentFeed.detectedUnconnectedProviders.isEmpty {
+                        Circle().fill(Color.blue).frame(width: 6.5, height: 6.5)
+                    }
+                } else if pane == .security, security.unacknowledgedThreatCount > 0 {
                     Circle().fill(security.highestActiveSeverity.tint).frame(width: 7, height: 7)
                 } else if pane == .permissions, hasPermissionIssue {
                     Circle().fill(Color.orange).frame(width: 7, height: 7)
@@ -280,9 +427,9 @@ struct SettingsView: View {
                 }
             }
             .padding(.horizontal, 9)
-            .padding(.vertical, 6)
+            .padding(.vertical, 5.5)
             .background(
-                selected ? Color.primary.opacity(0.07) : Color.clear,
+                selected ? Color.primary.opacity(0.075) : Color.clear,
                 in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -314,12 +461,17 @@ struct SettingsView: View {
 
                 switch activePane {
                 case .general: generalPane
-                case .mouseSound: MouseSoundSettingsView()
-                case .faceScan: FaceScanSettingsView()
-                case .security: SecuritySettingsView()
+                case .notifications:
+                    NotificationsSettingsView(
+                        engineStatus: notificationEngine,
+                        historyGranted: perms[.fullDiskAccess]?.isGranted == true
+                    )
                 case .modules: modulesPane
+                case .agents: AgentsSettingsView()
                 case .visibility: visibilityPane
+                case .security: SecuritySettingsView()
                 case .permissions: permissionsPane
+                case .mouseSound: MouseSoundSettingsView()
                 case .updates: UpdatesSettingsView()
                 case .about: aboutPane
                 }
@@ -339,13 +491,14 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 18) {
             islandSizeStudioCard
             startupAndShortcutSection
+            navigationAndHomeSection
             windowTilingSection
             appearanceAndFeelSection
         }
     }
 
     private var startupAndShortcutSection: some View {
-        SettingSection("Startup & Shortcut") {
+        SettingSection("Startup & Shortcuts") {
             SettingToggleRow(
                 symbol: "arrow.up.forward.app.fill", tint: .blue,
                 title: "Launch at login",
@@ -421,11 +574,141 @@ struct SettingsView: View {
                         })
                 }
             }
+            SettingDivider()
+            SettingToggleRow(
+                symbol: "keyboard", tint: .blue,
+                title: "Global workspace keys (⌃⌘0–9)",
+                subtitle: "Jump directly to any workspace from other apps when key interception is active",
+                isOn: $settings.globalWorkspaceKeys
+            )
+        }
+    }
+
+    private var navigationAndHomeSection: some View {
+        SettingSection("Navigation & Home") {
+            SettingRow(
+                symbol: "square.grid.2x2.fill", tint: .blue,
+                title: "Open island to",
+                subtitle: "Workspace displayed when opening KramaIsland"
+            ) {
+                Picker("Open island to", selection: $settings.shadeStartTab) {
+                    ForEach(settings.availableTabs) { tab in Text(tab.title).tag(tab.rawValue) }
+                }
+                .labelsHidden()
+                .frame(width: 128)
+            }
+            SettingDivider()
+            SettingRow(
+                symbol: "rectangle.3.group.fill", tint: .cyan,
+                title: "Home widgets",
+                subtitle: "\(settings.homeWidgetOrder.count) active widgets · Choose from 13 native Home modules"
+            ) {
+                HStack(spacing: 6) {
+                    Button("Reset") {
+                        settings.homeWidgetOrder = HomeWidget.defaults.map(\.rawValue)
+                    }
+                    .controlSize(.small)
+                    .disabled(settings.homeWidgetOrder == HomeWidget.defaults.map(\.rawValue))
+                    Button("Edit Widgets…") {
+                        IslandState.shared?.editWidgets()
+                    }
+                    .controlSize(.small)
+                }
+            }
+            SettingDivider()
+            SettingToggleRow(
+                symbol: "rectangle.bottomthird.inset.filled", tint: .indigo,
+                title: "Compact dock",
+                subtitle: "Keep 5 primary tabs in the floating dock and extra tools under the ellipsis menu",
+                isOn: $settings.compactDock
+            )
+            if settings.compactDock {
+                SettingDivider()
+                SettingRow(
+                    symbol: "menubar.rectangle", tint: .indigo,
+                    title: "Dock style",
+                    subtitle: "When hidden, switch tabs from the ellipsis menu or ⌘0–9"
+                ) {
+                    Picker("Dock style", selection: $settings.compactDockStyle) {
+                        Text("Icons").tag("icons")
+                        Text("Names").tag("labels")
+                        Text("Hidden").tag("hidden")
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 198)
+                }
+            }
+            SettingDivider()
+            SettingToggleRow(
+                symbol: "hand.draw", tint: .blue,
+                title: "Trackpad swipe gestures",
+                subtitle: "Swipe sideways to switch dock tabs, skip tracks on the closed player, or dismiss banners",
+                isOn: $settings.workspaceSwipes
+            )
+            SettingDivider()
+            SettingToggleRow(
+                symbol: "cursorarrow.click", tint: .teal,
+                title: "Open on hover",
+                subtitle: "Turn off to open the island only on click or drag",
+                isOn: $settings.openOnHover
+            )
+            if settings.openOnHover {
+                SettingDivider()
+                SettingToggleRow(
+                    symbol: "cursorarrow", tint: .teal,
+                    title: "Show widgets on hover",
+                    subtitle: "Preview Home without switching apps or taking keyboard focus",
+                    isOn: $settings.showWidgetsOnHover
+                )
+                SettingDivider()
+                SettingRow(
+                    symbol: "cursorarrow.motionlines", tint: .teal,
+                    title: "Hover & close timing",
+                    subtitle: "Open delay before expanding and grace period after leaving"
+                ) {
+                    HStack(spacing: 12) {
+                        HStack(spacing: 5) {
+                            Text("Open")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Slider(value: $settings.hoverDelay, in: 0...0.5, step: 0.01)
+                                .controlSize(.small)
+                                .frame(width: 78)
+                            Text(settings.hoverDelay < 0.005 ? "0 ms" : "\(Int((settings.hoverDelay * 1000).rounded())) ms")
+                                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(width: 42, alignment: .trailing)
+                        }
+                        HStack(spacing: 5) {
+                            Text("Close")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Slider(value: $settings.hoverCloseDelay, in: 0...2, step: 0.02)
+                                .controlSize(.small)
+                                .frame(width: 78)
+                            Text("\(Int((settings.hoverCloseDelay * 1000).rounded())) ms")
+                                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(width: 46, alignment: .trailing)
+                        }
+                    }
+                }
+            }
         }
     }
 
     private var windowTilingSection: some View {
         SettingSection("Window Tiling & Grid") {
+            SettingToggleRow(
+                symbol: "rectangle.split.3x1", tint: .indigo,
+                title: "Drag-to-notch Smart Tiling",
+                subtitle: "Drag any window onto the Dynamic Island to snap or build multi-app layouts",
+                isOn: $settings.smartTilingEnabled
+            )
+            SettingDivider()
             SettingToggleRow(
                 symbol: "macwindow.on.rectangle", tint: .blue,
                 title: "Global ⌃⌥ snap shortcuts",
@@ -453,53 +736,19 @@ struct SettingsView: View {
     }
 
     private var appearanceAndFeelSection: some View {
-        SettingSection("Appearance & Feel") {
-            SettingRow(symbol: "square.grid.2x2.fill", tint: .blue, title: "Open island to",
-                       subtitle: "Right-click the island to arrange Home widgets") {
-                Picker("Open island to", selection: $settings.shadeStartTab) {
-                    ForEach(settings.availableTabs) { tab in Text(tab.title).tag(tab.rawValue) }
-                }
-                .labelsHidden()
-                .frame(width: 124)
-            }
-            SettingDivider()
-            SettingToggleRow(symbol: "rectangle.bottomthird.inset.filled", tint: .indigo, title: "Compact dock",
-                             subtitle: "Fit each panel to its contents. Find more tools under the ellipsis.",
-                             isOn: $settings.compactDock)
-            if settings.compactDock {
-                SettingDivider()
-                SettingRow(symbol: "menubar.rectangle", tint: .indigo, title: "Dock style",
-                           subtitle: "When hidden, switch tabs from the ellipsis or with ⌘0–9.") {
-                    Picker("Dock style", selection: $settings.compactDockStyle) {
-                        Text("Icons").tag("icons")
-                        Text("Names").tag("labels")
-                        Text("Hidden").tag("hidden")
-                    }.labelsHidden().pickerStyle(.segmented).frame(width: 198)
-                }
-            }
-            SettingDivider()
-            SettingToggleRow(symbol: "keyboard", tint: .blue, title: "Global workspace keys",
-                             subtitle: "Use ⌃⌘0–9 from other apps when key interception is active. The numbers match the island menu.",
-                             isOn: $settings.globalWorkspaceKeys)
-            SettingDivider()
-            SettingToggleRow(symbol: "hand.draw", tint: .blue, title: "Swipe gestures",
-                             subtitle: "Swipe sideways to switch dock tabs, skip tracks on the closed player or dismiss a banner.",
-                             isOn: $settings.workspaceSwipes)
-            SettingDivider()
-            SettingToggleRow(symbol: "cursorarrow.click", tint: .teal, title: "Open on hover",
-                             subtitle: "Turn off to open the island only when you click",
-                             isOn: $settings.openOnHover)
-            SettingDivider()
-            SettingToggleRow(symbol: "cursorarrow", tint: .teal, title: "Show widgets on hover",
-                             subtitle: "Preview Home without switching apps",
-                             isOn: $settings.showWidgetsOnHover)
-                .disabled(!settings.openOnHover)
+        SettingSection("Appearance & Feedback") {
+            SettingToggleRow(
+                symbol: "rectangle.on.rectangle.angled", tint: .blue,
+                title: "Smoked Liquid Glass surface",
+                subtitle: "Blend the open island with desktop vibrancy (honors Reduce Transparency)",
+                isOn: $settings.translucentShade
+            )
             SettingDivider()
             SettingToggleRow(
-                symbol: "snowflake", tint: ChristmasPalette.silver,
-                title: "Christmas theme",
-                subtitle: "Snow and a sleigh along the top edge of the island",
-                isOn: $settings.christmasThemeEnabled
+                symbol: "shadow", tint: .secondary,
+                title: "Drop shadow when open",
+                subtitle: "Soft ambient shadow when expanded; flat while resting",
+                isOn: $settings.islandShadow
             )
             SettingDivider()
             SettingRow(
@@ -521,7 +770,7 @@ struct SettingsView: View {
                                     .overlay(Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 0.75))
                                 if isCurrent {
                                     Circle()
-                                        .fill(Color.white)
+                                        .fill(swatch.hex == "#FFFFFF" ? Color.black.opacity(0.75) : Color.white)
                                         .frame(width: 6, height: 6)
                                         .shadow(color: .black.opacity(0.25), radius: 1)
                                 }
@@ -529,6 +778,7 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .help(swatch.name)
+                        .accessibilityLabel("\(swatch.name) accent color")
                     }
                     ColorPicker("", selection: $accent, supportsOpacity: false)
                         .labelsHidden()
@@ -537,44 +787,11 @@ struct SettingsView: View {
                 }
             }
             SettingDivider()
-            SettingRow(
-                symbol: "cursorarrow.motionlines", tint: .teal,
-                title: "Hover delay",
-                subtitle: "Time before hovering the notch expands the island"
-            ) {
-                HStack(spacing: 8) {
-                    Slider(value: $settings.hoverDelay, in: 0...0.5, step: 0.01)
-                        .frame(width: 132)
-                    Text(settings.hoverDelay < 0.005 ? "Instant" : "\(Int((settings.hoverDelay * 1000).rounded())) ms")
-                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 50, alignment: .trailing)
-                }
-            }
-            .disabled(!settings.openOnHover)
-            SettingDivider()
-            SettingRow(symbol: "timer", tint: .teal, title: "Close delay",
-                       subtitle: "Time to keep the preview open after the pointer leaves") {
-                HStack(spacing: 8) {
-                    Slider(value: $settings.hoverCloseDelay, in: 0...2, step: 0.02).frame(width: 132)
-                    Text("\(Int((settings.hoverCloseDelay * 1000).rounded())) ms")
-                        .font(.system(size: 11.5)).monospacedDigit().frame(width: 54, alignment: .trailing)
-                }
-            }.disabled(!settings.openOnHover)
-            SettingDivider()
             SettingToggleRow(
-                symbol: "rectangle.on.rectangle.angled", tint: .secondary,
-                title: "Translucent island",
-                subtitle: "Blend the open panel with your desktop",
-                isOn: $settings.translucentShade
-            )
-            SettingDivider()
-            SettingToggleRow(
-                symbol: "shadow", tint: .secondary,
-                title: "Drop shadow when open",
-                subtitle: "Soft ambient shadow when expanded; flat while resting",
-                isOn: $settings.islandShadow
+                symbol: "snowflake", tint: ChristmasPalette.silver,
+                title: "Christmas theme",
+                subtitle: "Snowfall and a sleigh along the top edge of the island",
+                isOn: $settings.christmasThemeEnabled
             )
             SettingDivider()
             SettingToggleRow(
@@ -597,155 +814,22 @@ struct SettingsView: View {
 
     private var modulesPane: some View {
         VStack(alignment: .leading, spacing: 18) {
-            notificationsModuleSection
             volumeAndBatterySection
             liveMonitorsSection
             shadeWidgetsSection
         }
         .onChange(of: settings.mediaEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
-        .onChange(of: settings.notificationsEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.clipboardEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.downloadsEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.bluetoothEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.batteryAlertsEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.calendarEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.weatherEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
+        .onChange(of: settings.timerEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
+        .onChange(of: settings.timerLiveActivityEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
+        .onChange(of: settings.downloadLiveActivityEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.indicatorsEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onDisappear { MouseSoundController.shared.clearPreviewHover() }
-    }
-
-    private var notificationsModuleSection: some View {
-        let axOK = notificationEngine == .fullAndLive || notificationEngine == .liveOnly
-        let (engineLabel, engineTint, engineDetail): (String, Color, String) = {
-            switch notificationEngine {
-            case .fullAndLive: return ("History + Live", .green, "Live banners and Notification Center history are active")
-            case .fullOnly: return ("History", .green, "History is available. Allow Notification Center control for instant banners.")
-            case .liveOnly: return ("Live", .blue, "Capturing live banners. History is optional.")
-            case .needsPermission: return ("Setup Needed", .orange, "Review Notification Center access in Privacy")
-            }
-        }()
-
-        return SettingSection("Notifications") {
-            SettingRow(
-                symbol: "bell.badge.fill", tint: .red,
-                title: "Mirror macOS notifications",
-                subtitle: settings.notificationsEnabled ? engineDetail : "Mirror app alerts into the island with OTP copy and grouped shade"
-            ) {
-                HStack(spacing: 10) {
-                    if settings.notificationsEnabled {
-                        statusIndicator(engineLabel, tint: engineTint)
-                        Button("Preview") {
-                            IslandState.shared?.sendTestNotification()
-                        }
-                        .controlSize(.small)
-                        .help("Preview your latest notification banner under the notch")
-                    }
-                    Toggle("", isOn: $settings.notificationsEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                }
-            }
-            if settings.notificationsEnabled {
-                SettingDivider()
-                SettingRow(
-                    symbol: "eye.slash.fill", tint: .purple,
-                    title: "Replace native banners",
-                    subtitle: axOK
-                        ? "Dismisses top-right macOS banners so only KramaIsland shows"
-                        : "Allow control of Notification Center to dismiss original banners"
-                ) {
-                    HStack(spacing: 8) {
-                        if settings.replaceSystemNotificationBanner {
-                            if axOK {
-                                statusIndicator("Active", tint: .green)
-                            } else {
-                                Button("Allow…") { Permissions.requestControl(of: Permissions.notificationCenterID) }
-                                    .controlSize(.small)
-                            }
-                        }
-                        Toggle("", isOn: $settings.replaceSystemNotificationBanner)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
-                    }
-                }
-                SettingDivider()
-                SettingRow(
-                    symbol: "timer", tint: .secondary,
-                    title: "Banner duration",
-                    subtitle: "Time drop-in banners stay visible before collapsing (hover pauses)"
-                ) {
-                    Picker("", selection: $settings.notificationBannerDuration) {
-                        Text("3s").tag(3.0)
-                        Text("6s").tag(6.0)
-                        Text("9s").tag(9.0)
-                        Text("12s").tag(12.0)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 172)
-                }
-                SettingDivider()
-                SettingToggleRow(
-                    symbol: "key.fill", tint: .cyan,
-                    title: "Smart 2FA / OTP copy",
-                    subtitle: "Shows a one-click Copy button when a verification code arrives",
-                    isOn: $settings.notificationDetectOTP
-                )
-                SettingDivider()
-                SettingToggleRow(
-                    symbol: "circle.badge.fill", tint: .red,
-                    title: "Unread dot in compact notch",
-                    subtitle: "Subtle indicator in the notch ears while alerts wait in Shade",
-                    isOn: $settings.notificationUnreadDot
-                )
-                SettingDivider()
-                SettingToggleRow(
-                    symbol: "speaker.wave.2.fill", tint: .pink,
-                    title: "Subtle alert chime",
-                    subtitle: "Soft pop sound when mirrored notifications drop in",
-                    isOn: $settings.notificationSound
-                )
-                if !settings.mutedNotificationAppIDs.isEmpty {
-                    SettingDivider()
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Muted Apps")
-                                .font(.system(size: 12, weight: .medium))
-                            Spacer()
-                            Button("Unmute All") { settings.mutedNotificationApps = "" }
-                                .buttonStyle(.plain)
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        FlowLayout(spacing: 6) {
-                            ForEach(Array(settings.mutedNotificationAppIDs).sorted(), id: \.self) { id in
-                                Button {
-                                    settings.setNotificationAppMuted(id, muted: false)
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Text(AppIconCache.name(for: id))
-                                            .font(.system(size: 11, weight: .medium))
-                                        Image(systemName: "xmark")
-                                            .font(.system(size: 8.5, weight: .semibold))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(Color.primary.opacity(0.06), in: Capsule())
-                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75))
-                                }
-                                .buttonStyle(.plain)
-                                .help("Unmute \(AppIconCache.name(for: id))")
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                }
-            }
-        }
     }
 
     private var volumeAndBatterySection: some View {
@@ -913,18 +997,30 @@ struct SettingsView: View {
     }
 
     private var liveMonitorsSection: some View {
-        SettingSection("Live Monitors") {
-            SettingToggleRow(
+        SettingSection("Media & Live Monitors") {
+            SettingRow(
                 symbol: "music.note", tint: .pink,
-                title: "Now Playing",
-                subtitle: "Apple Music, Spotify, VLC, YouTube, and browser media",
-                isOn: $settings.mediaEnabled
-            )
+                title: "Now Playing & Music workspace",
+                subtitle: "Apple Music, Spotify, VLC, YouTube, browser media, mixer, queue, and timed lyrics"
+            ) {
+                HStack(spacing: 8) {
+                    if settings.mediaEnabled {
+                        Button("Open Music") {
+                            IslandState.shared?.openShade(tab: .music)
+                        }
+                        .controlSize(.small)
+                    }
+                    Toggle("", isOn: $settings.mediaEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+            }
             if settings.mediaEnabled {
                 if #available(macOS 14.2, *) {
                     SettingDivider()
                     SettingToggleRow(symbol: "waveform", tint: .pink, title: "Real-time audio spectrum",
-                                     subtitle: "Use System Audio Recording for live bars during playback. No audio is saved.",
+                                     subtitle: "Uses System Audio Recording for live 4-band bars during playback. No audio is saved.",
                                      isOn: $settings.realSpectrum)
                 }
                 SettingDivider()
@@ -969,11 +1065,11 @@ struct SettingsView: View {
     }
 
     private var shadeWidgetsSection: some View {
-        SettingSection("Shade Widgets") {
+        SettingSection("Workspaces & Widgets") {
             SettingToggleRow(
                 symbol: "calendar", tint: .red,
-                title: "Next calendar event",
-                subtitle: "Upcoming meeting with one-click Join for Zoom, Meet, and Teams",
+                title: "Calendar & agenda",
+                subtitle: "Side-by-side month, daily agenda, and one-click Join for Zoom, Meet, and Teams",
                 isOn: $settings.calendarEnabled
             )
             SettingDivider()
@@ -986,18 +1082,53 @@ struct SettingsView: View {
             SettingDivider()
             SettingToggleRow(
                 symbol: "timer", tint: .orange,
-                title: "Timer & Pomodoro",
-                subtitle: "Quick countdown presets with progress ring and completion chime",
+                title: "Focus Timer, Pomodoro & Stopwatch",
+                subtitle: "Countdown presets, lap stopwatch, progress ring, and completion chime",
                 isOn: $settings.timerEnabled
             )
-            if settings.timerEnabled && TimerLiveActivity.supported {
+            if settings.timerEnabled {
                 SettingDivider()
-                SettingToggleRow(
-                    symbol: "livephoto", tint: .orange,
-                    title: "Timer Live Activity",
-                    subtitle: "Interactive countdown with Pause & Stop in the macOS Dynamic Island or menu bar. Hidden in Quiet Mode.",
-                    isOn: $settings.timerLiveActivityEnabled
-                )
+                SettingRow(
+                    symbol: "clock.fill", tint: .orange,
+                    title: "Default Focus & Break durations",
+                    subtitle: "Remembered across sessions for the Home Focus Timer widget"
+                ) {
+                    HStack(spacing: 10) {
+                        HStack(spacing: 4) {
+                            Text("Focus")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Picker("", selection: $homeFocusMinutes) {
+                                ForEach([5, 10, 15, 20, 25, 30, 45, 60], id: \.self) { m in
+                                    Text("\(m)m").tag(m)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 68)
+                        }
+                        HStack(spacing: 4) {
+                            Text("Break")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Picker("", selection: $homeBreakMinutes) {
+                                ForEach([3, 5, 10, 15, 20], id: \.self) { m in
+                                    Text("\(m)m").tag(m)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 68)
+                        }
+                    }
+                }
+                if TimerLiveActivity.supported {
+                    SettingDivider()
+                    SettingToggleRow(
+                        symbol: "livephoto", tint: .orange,
+                        title: "Timer Live Activity",
+                        subtitle: "Interactive countdown with Pause & Stop in the macOS Dynamic Island or menu bar. Hidden in Quiet Mode.",
+                        isOn: $settings.timerLiveActivityEnabled
+                    )
+                }
             }
             SettingDivider()
             SettingToggleRow(
@@ -1014,12 +1145,30 @@ struct SettingsView: View {
                 isOn: $settings.airDropEnabled
             )
             SettingDivider()
-            SettingToggleRow(
+            SettingRow(
                 symbol: "tray.full.fill", tint: .indigo,
-                title: "File shelf",
-                subtitle: "Park dragged files in the notch to drag out or share later",
-                isOn: $settings.shelfEnabled
-            )
+                title: "File Shelf, Pocket & Converter",
+                subtitle: "Pin files, export copies to ~/Downloads/KramaIsland Pocket, convert PNG/JPG/HEIC/PDF/MP4/M4A/ZIP"
+            ) {
+                HStack(spacing: 8) {
+                    if settings.shelfEnabled {
+                        Button("Open Pocket") {
+                            let url = ShelfAction.pocket
+                            if FileManager.default.fileExists(atPath: url.path) {
+                                NSWorkspace.shared.open(url)
+                            } else {
+                                NSWorkspace.shared.open(url.deletingLastPathComponent())
+                            }
+                        }
+                        .controlSize(.small)
+                        .help("Open ~/Downloads/KramaIsland Pocket in Finder")
+                    }
+                    Toggle("", isOn: $settings.shelfEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+            }
             SettingDivider()
             SettingToggleRow(
                 symbol: "switch.2", tint: .purple,
@@ -1028,12 +1177,23 @@ struct SettingsView: View {
                 isOn: $settings.quickTogglesEnabled
             )
             SettingDivider()
-            SettingToggleRow(
-                symbol: "rectangle.split.3x1", tint: .secondary,
-                title: "Smart Window Tiling",
-                subtitle: "Drag any window onto the Dynamic Island to snap or tile multiple apps",
-                isOn: $settings.smartTilingEnabled
-            )
+            SettingRow(
+                symbol: "terminal.fill", tint: .secondary,
+                title: "Embedded Terminal (⌘9)",
+                subtitle: IslandTerminal.shared.running
+                    ? "Local zsh session running in background (SwiftTerm)"
+                    : "Start an interactive local zsh shell inside KramaIsland whenever needed"
+            ) {
+                HStack(spacing: 8) {
+                    if IslandTerminal.shared.running {
+                        statusIndicator("Running", tint: .green)
+                    }
+                    Button("Open Terminal") {
+                        IslandState.shared?.openShade(tab: .terminal)
+                    }
+                    .controlSize(.small)
+                }
+            }
         }
     }
 
@@ -1429,6 +1589,31 @@ struct SettingsView: View {
                 ForEach(Permission.hardwareCases) { p in
                     SettingDivider()
                     permissionRow(p)
+                }
+                if #available(macOS 14.2, *) {
+                    SettingDivider()
+                    HStack(spacing: 12) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.pink)
+                            .frame(width: 28, height: 28)
+                            .background(Color.pink.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 8) {
+                                Text("System Audio Recording").font(.system(size: 12.5, weight: .medium))
+                                statusIndicator(settings.realSpectrum ? "Enabled" : "Optional", tint: settings.realSpectrum ? .pink : .secondary)
+                            }
+                            Text("Used only when Real-time audio spectrum is on. Samples are never saved or uploaded.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        Button("Manage") { PrivacyPane.open(PrivacyPane.audioCapture) }
+                            .controlSize(.small)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
                 }
                 SettingDivider()
                 HStack(spacing: 12) {
@@ -2086,6 +2271,12 @@ struct SettingsView: View {
                     .background(Color.primary.opacity(0.06), in: Capsule())
 
                 HStack(spacing: 8) {
+                    Button("Check for Updates") {
+                        router.tab = SettingsPane.updates.rawValue
+                        updater.check(manual: true)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     Button("GitHub Repository") {
                         if let u = URL(string: "https://github.com/\(Updater.repo)") { NSWorkspace.shared.open(u) }
                     }
@@ -2101,10 +2292,10 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 22)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
 
-            SettingSection("Author & Build") {
+            SettingSection("Author, Build & Licenses") {
                 SettingRow(
                     symbol: "person.crop.circle.fill", tint: .indigo,
                     title: "Mao Seavik",
@@ -2116,6 +2307,19 @@ struct SettingsView: View {
                     title: "Signing identity",
                     subtitle: Permissions.identitySummary
                 ) { EmptyView() }
+                SettingDivider()
+                SettingRow(
+                    symbol: "doc.text.fill", tint: .blue,
+                    title: "Open-source licenses",
+                    subtitle: "MIT License · Embedded terminal powered by SwiftTerm"
+                ) {
+                    if let licenseURL = Bundle.main.url(forResource: "SwiftTerm-LICENSE", withExtension: "txt") {
+                        Button("SwiftTerm License") {
+                            NSWorkspace.shared.open(licenseURL)
+                        }
+                        .controlSize(.small)
+                    }
+                }
                 if !Permissions.isBundled {
                     SettingDivider()
                     SettingRow(

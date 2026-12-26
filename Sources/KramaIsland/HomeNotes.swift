@@ -2,7 +2,6 @@ import SwiftUI
 
 struct HomeNotes: View {
     @ObservedObject var notes: QuickNotesStore
-    let locked: Bool
     let preview: Bool
     let open: () -> Void
     let activate: () -> Void
@@ -20,57 +19,48 @@ struct HomeNotes: View {
     }
 
     var body: some View {
-        if locked {
-            Button(action: open) {
-                Label("Unlock notes", systemImage: "lock.fill")
-                    .font(UI.title(12)).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(UI.cardGlassGradient, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(UI.cardEdge, lineWidth: 0.75))
-            }.buttonStyle(.plain)
-        } else {
-            let noteShape = RoundedRectangle(cornerRadius: 13, style: .continuous)
-            HStack(spacing: 5) {
-                VStack(spacing: 4) {
-                    entry
-                    toolbar
-                }
-                .padding(6)
-                .background {
-                    ZStack {
-                        noteShape.fill(UI.insetSurfaceFill)
-                        noteShape.fill(
-                            LinearGradient(
-                                colors: [.white.opacity(0.085), .white.opacity(0.03)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
+        let noteShape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        HStack(spacing: 5) {
+            VStack(spacing: 4) {
+                entry
+                toolbar
+            }
+            .padding(6)
+            .background {
+                ZStack {
+                    noteShape.fill(UI.insetSurfaceFill)
+                    noteShape.fill(
+                        LinearGradient(
+                            colors: [.white.opacity(0.085), .white.opacity(0.03)],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
-                    }
+                    )
                 }
-                .overlay(noteShape.strokeBorder(UI.cardEdge, lineWidth: 0.75))
-                VStack(spacing: 4) {
-                    ForEach(Array(tabs.enumerated()), id: \.element.id) { index, note in
-                        let selected = note.id == notes.selectedID
-                        action(["circle.fill", "triangle.fill", "diamond.fill"][index],
-                               note.displayTitle, selected: selected, tint: UI.info) {
-                            notes.select(note)
-                            if preview { activate() }
-                        }
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
-                    Spacer(minLength: 0)
-                    action("plus", "New note") {
+            }
+            .overlay(noteShape.strokeBorder(UI.cardEdge, lineWidth: 0.75))
+            VStack(spacing: 4) {
+                ForEach(Array(tabs.enumerated()), id: \.element.id) { index, note in
+                    let selected = note.id == notes.selectedID
+                    action(["circle.fill", "triangle.fill", "diamond.fill"][index],
+                           note.displayTitle, selected: selected, tint: UI.info) {
+                        notes.select(note)
                         if preview { activate() }
-                        formatted = false
-                        notes.create()
-                        if !preview { editor.focus() }
                     }
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+                Spacer(minLength: 0)
+                action("plus", "New note") {
+                    if preview { activate() }
+                    formatted = false
+                    notes.create()
+                    if !preview { editor.focus() }
                 }
             }
-            .onChange(of: notes.selectedID) { _ in
-                formatted = false
-                copied = false
-            }
+        }
+        .onChange(of: notes.selectedID) { _ in
+            formatted = false
+            copied = false
         }
     }
 

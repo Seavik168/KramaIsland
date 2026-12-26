@@ -6,7 +6,6 @@ enum IslandMode: Equatable {
     case collapsed   // matches the physical notch (or compact idle pill on non-notch screens)
     case compact     // notch + sleek balanced ears (or full compact Dynamic Island pill on non-notch screens)
     case hello       // iconic iOS/macOS cursive "hello" startup greeting on Mac start or restart
-    case faceScan    // iPhone Face ID-style Dynamic Island scan & verification capsule
     case volume      // dedicated flagship interactive volume HUD (replaces native macOS volume OSD)
     case activity    // a short live-activity HUD: charger, download, AirPods, timer done…
     case securityAlert // file threat scan result, unauthorized persistence, or active intrusion alert
@@ -95,7 +94,7 @@ struct IslandLayout: Equatable {
         switch mode {
         case .collapsed, .compact: return 6
         case .volume, .activity, .banner: return 8
-        case .hello, .faceScan: return 11
+        case .hello: return 11
         default: return 10
         }
     }
@@ -105,7 +104,6 @@ struct IslandLayout: Equatable {
         switch mode {
         case .collapsed, .compact: return compactHeightOffset > 6 ? 15 : 11
         case .hello: return 30
-        case .faceScan: return 22
         case .volume: return 20
         case .activity: return 18
         case .banner: return 18
@@ -138,8 +136,6 @@ struct IslandLayout: Equatable {
             }
         case .hello:
             return min(maxScreenBody, max(w + 136, 336))
-        case .faceScan:
-            return min(maxScreenBody, max(w + 76, 306))
         case .volume:
             return min(compactOpen, max(w + 180, 384))
         case .activity:

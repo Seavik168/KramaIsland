@@ -30,8 +30,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let replaceSystemVolumeHUD: Bool
         let mouseSoundEnabled: Bool
         let mouseReleaseSoundEnabled: Bool
-        let faceScanEnabled: Bool
-        let faceScanAwayAutoLock: Bool
         let securityGuardEnabled: Bool
         let securityProtectionLevel: String
         let securityAutoScanDownloads: Bool
@@ -56,8 +54,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 replaceSystemVolumeHUD: s.replaceSystemVolumeHUD,
                 mouseSoundEnabled: s.mouseSoundEnabled,
                 mouseReleaseSoundEnabled: s.mouseReleaseSoundEnabled,
-                faceScanEnabled: s.faceScanEnabled,
-                faceScanAwayAutoLock: s.faceScanAwayAutoLock,
                 securityGuardEnabled: s.securityGuardEnabled,
                 securityProtectionLevel: s.securityProtectionLevel,
                 securityAutoScanDownloads: s.securityAutoScanDownloads,
@@ -87,7 +83,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WindowArrangementCoordinator.shared.start()      // native drag-to-Dynamic-Island Smart Window Tiling
         AirDropManager.shared.warmUp()   // pre-warms AirDrop XPC off the critical path so first drop is instant
         MouseSoundController.shared.syncWithSettings()   // zero-latency left/right click acoustic engine
-        FaceScanEngine.shared.startObservers()           // wake/unlock Face Scan + optional Away Auto-Lock
         Updater.shared.startSchedule()   // launch + daily check against GitHub Releases (Settings ▸ Updates)
 
         // Menu bar icon
@@ -125,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.async {
                     if self?.state.isShadeOpen == true { self?.state.closeShade() }
                     if self?.state.isLauncherOpen == true { self?.state.closeLauncher() }
-                    FaceScanEngine.shared.activatePrivacyShield()
+                    QuickSystem.lockScreen()
                 }
                 return true
             }
@@ -196,10 +191,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if prev?.mouseSoundEnabled != curr.mouseSoundEnabled
                 || prev?.mouseReleaseSoundEnabled != curr.mouseReleaseSoundEnabled {
                 MouseSoundController.shared.syncWithSettings()
-            }
-            if prev?.faceScanEnabled != curr.faceScanEnabled
-                || prev?.faceScanAwayAutoLock != curr.faceScanAwayAutoLock {
-                FaceScanEngine.shared.syncAwayGuard()
             }
             if prev?.securityGuardEnabled != curr.securityGuardEnabled
                 || prev?.securityProtectionLevel != curr.securityProtectionLevel
@@ -301,7 +292,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "activity": self.state.demoActivity()
                 case "volume": self.state.volume.demoHUD()
                 case "hello": self.state.showHelloGreeting(force: true)
-                case "facescan": self.state.triggerFaceScan(reason: .manual)
                 case "settings": SettingsWindowController.shared.show()
                 default: break
                 }
@@ -407,11 +397,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let flags = settings.hotkeyFlags.intersection([.command, .option, .control, .shift])
         let handler: (NSEvent) -> Void = { [weak self] event in
             let cleanFlags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            if event.keyCode == 37 && cleanFlags == [.control, .option] { // ⌃⌥L Privacy Shield Lock
+            if event.keyCode == 37 && cleanFlags == [.control, .option] { // ⌃⌥L Lock Screen
                 DispatchQueue.main.async {
                     if self?.state.isShadeOpen == true { self?.state.closeShade() }
                     if self?.state.isLauncherOpen == true { self?.state.closeLauncher() }
-                    FaceScanEngine.shared.activatePrivacyShield()
+                    QuickSystem.lockScreen()
                 }
                 return
             }

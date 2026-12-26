@@ -4,6 +4,7 @@ import AVFoundation
 import CoreBluetooth
 import EventKit
 import Security
+import Speech
 
 extension Notification.Name {
     /// Posted on the main thread after `tccutil reset`: modules drop cached "declined" state and look again.
@@ -19,14 +20,14 @@ extension Notification.Name {
 /// that check: System Settings keeps showing the switch on, yet the app cannot use it. Removing the
 /// stale entry (`tccutil reset`) lets macOS ask cleanly again; see `Permissions.repair`.
 enum Permission: String, CaseIterable, Identifiable {
-    case accessibility, fullDiskAccess, calendar, camera, bluetooth
+    case accessibility, fullDiskAccess, calendar, camera, microphone, speechRecognition, bluetooth
 
     var id: String { rawValue }
 
     /// Core desktop permissions shown prominently in the primary card.
     static let coreCases: [Permission] = [.accessibility, .fullDiskAccess, .calendar]
-    /// Hardware permissions requested on demand when first used.
-    static let hardwareCases: [Permission] = [.camera, .bluetooth]
+    /// Hardware and on-device speech permissions requested on demand when first used.
+    static let hardwareCases: [Permission] = [.camera, .microphone, .speechRecognition, .bluetooth]
 
     /// Service name as `tccutil` expects it.
     var tccService: String {
@@ -35,6 +36,8 @@ enum Permission: String, CaseIterable, Identifiable {
         case .fullDiskAccess: return "SystemPolicyAllFiles"
         case .calendar: return "Calendar"
         case .camera: return "Camera"
+        case .microphone: return "Microphone"
+        case .speechRecognition: return "SpeechRecognition"
         case .bluetooth: return "BluetoothAlways"
         }
     }
@@ -45,6 +48,8 @@ enum Permission: String, CaseIterable, Identifiable {
         case .fullDiskAccess: return Permissions.scopedAccess ? "Notification history" : "Full Disk Access"
         case .calendar: return "Calendar"
         case .camera: return "Camera"
+        case .microphone: return "Microphone"
+        case .speechRecognition: return "Speech Recognition"
         case .bluetooth: return "Bluetooth"
         }
     }
@@ -55,6 +60,8 @@ enum Permission: String, CaseIterable, Identifiable {
         case .fullDiskAccess: return "internaldrive.fill"
         case .calendar: return "calendar"
         case .camera: return "camera.fill"
+        case .microphone: return "mic.fill"
+        case .speechRecognition: return "waveform.badge.mic"
         case .bluetooth: return "airpodspro"
         }
     }
@@ -67,7 +74,9 @@ enum Permission: String, CaseIterable, Identifiable {
                 : "Global shortcuts, volume keys, notification banners, window snapping and browser media keys."
         case .fullDiskAccess: return "Reads Notification Center's local database to mirror alerts on-device."
         case .calendar: return "Displays your next upcoming meeting and one-click Join link."
-        case .camera: return "Powers on-device Face Scan verification, Away Auto-Lock, and Camera Mirror."
+        case .camera: return "Powers the on-demand Camera Mirror check inside the Dynamic Island."
+        case .microphone: return "Captures voice locally for Quick Note dictation and Voice Teleprompter tracking."
+        case .speechRecognition: return "Matches spoken phrases on-device to advance the Teleprompter and draft notes."
         case .bluetooth: return "Detects AirPods and Bluetooth devices connecting with battery levels."
         }
     }
@@ -78,6 +87,8 @@ enum Permission: String, CaseIterable, Identifiable {
         case .fullDiskAccess: return PrivacyPane.fullDiskAccess
         case .calendar: return PrivacyPane.calendars
         case .camera: return PrivacyPane.camera
+        case .microphone: return PrivacyPane.microphone
+        case .speechRecognition: return PrivacyPane.speechRecognition
         case .bluetooth: return PrivacyPane.bluetooth
         }
     }
@@ -86,7 +97,7 @@ enum Permission: String, CaseIterable, Identifiable {
     var hasPrompt: Bool {
         switch self {
         case .accessibility: return !Permissions.scopedAccess
-        case .calendar, .camera: return true
+        case .calendar, .camera, .microphone, .speechRecognition: return true
         case .fullDiskAccess, .bluetooth: return false
         }
     }
@@ -180,6 +191,18 @@ enum Permissions {
             }
         case .camera:
             switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized: return .granted
+            case .notDetermined: return .notAsked
+            default: return .denied
+            }
+        case .microphone:
+            switch AVCaptureDevice.authorizationStatus(for: .audio) {
+            case .authorized: return .granted
+            case .notDetermined: return .notAsked
+            default: return .denied
+            }
+        case .speechRecognition:
+            switch SFSpeechRecognizer.authorizationStatus() {
             case .authorized: return .granted
             case .notDetermined: return .notAsked
             default: return .denied
@@ -287,6 +310,10 @@ enum Permissions {
             }
         case .camera:
             AVCaptureDevice.requestAccess(for: .video) { _ in }
+        case .microphone:
+            AVCaptureDevice.requestAccess(for: .audio) { _ in }
+        case .speechRecognition:
+            SFSpeechRecognizer.requestAuthorization { _ in }
         }
     }
 

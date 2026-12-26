@@ -587,6 +587,9 @@ final class NotificationWatcher: ObservableObject {
     private func deliverLiveBanner(_ note: NotchNotification, element: AXUIElement) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            if note.isFromiPhone && !AppSettings.shared.notificationsIncludeiPhone {
+                return
+            }
             let muted = AppSettings.shared.mutedNotificationAppIDs
             if muted.contains(note.bundleID) || muted.contains(note.appName.lowercased()) {
                 return
@@ -604,6 +607,9 @@ final class NotificationWatcher: ObservableObject {
     private func deliverIfFresh(_ note: NotchNotification) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            if note.isFromiPhone && !AppSettings.shared.notificationsIncludeiPhone {
+                return
+            }
             let muted = AppSettings.shared.mutedNotificationAppIDs
             if muted.contains(note.bundleID) || muted.contains(note.appName.lowercased()) {
                 return

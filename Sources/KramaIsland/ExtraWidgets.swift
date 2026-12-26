@@ -23,15 +23,14 @@ struct HomeMirror: View {
 
 struct HomeClipboard: View {
     @ObservedObject var clipboard: ClipboardHistory
-    let locked: Bool
     let open: () -> Void
     @State private var copied: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             WidgetHeading(widget: .clipboard, open: open)
-            if locked || clipboard.items.isEmpty {
-                Text(locked ? "Unlock to view clipboard" : "Copied text appears here")
+            if clipboard.items.isEmpty {
+                Text("Copied text appears here")
                     .font(UI.body(11)).foregroundStyle(UI.secondaryText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -66,9 +65,7 @@ struct HomeMessages: View {
         let messages = state.visibleRecent.filter { $0.category == .message }
         VStack(alignment: .leading, spacing: 8) {
             WidgetHeading(widget: .messages, open: open)
-            if state.isPrivateContentLocked {
-                Button("Unlock to view messages", action: open).buttonStyle(.plain).font(UI.body(11))
-            } else if messages.isEmpty {
+            if messages.isEmpty {
                 Text("No recent messages").font(UI.body(11)).foregroundStyle(UI.secondaryText)
                 Spacer(minLength: 0)
                 PillButton(title: "Open Messages", symbol: "message", small: true) {
@@ -122,8 +119,6 @@ enum ShortcutCatalog {
 
 struct HomeShortcuts: View {
     @ObservedObject private var settings = AppSettings.shared
-    let locked: Bool
-    let unlock: () -> Void
     @State private var catalog: [String]?
     @State private var loading = false
     @State private var error = false
@@ -133,15 +128,11 @@ struct HomeShortcuts: View {
             HStack {
                 Label("Shortcuts", systemImage: "square.stack.3d.up.fill").font(UI.title(12))
                 Spacer()
-                if !locked {
-                    IconButton(symbol: catalog == nil ? "plus" : "checkmark", size: 21, help: "Choose shortcuts") {
-                        if catalog == nil { load() } else { catalog = nil }
-                    }.disabled(loading)
-                }
+                IconButton(symbol: catalog == nil ? "plus" : "checkmark", size: 21, help: "Choose shortcuts") {
+                    if catalog == nil { load() } else { catalog = nil }
+                }.disabled(loading)
             }
-            if locked {
-                Button("Unlock private items", action: unlock).buttonStyle(.plain).font(UI.body(11))
-            } else if loading {
+            if loading {
                 ProgressView().controlSize(.small)
             } else if let catalog {
                 if catalog.isEmpty { Text("Create a shortcut in Shortcuts first.").font(UI.body(11)) }

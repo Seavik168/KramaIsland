@@ -84,10 +84,9 @@ enum KramaIntentDispatcher {
         return target ? "Keep Awake is now active." : "Keep Awake is now off."
     }
 
-    static func lockWithPrivacyShield(on state: IslandState? = IslandState.shared) -> String {
-        let engine = state?.faceScan ?? FaceScanEngine.shared
-        engine.activatePrivacyShield()
-        return "Activated KramaIsland Privacy Shield."
+    static func lockMacScreen() -> String {
+        QuickSystem.lockScreen()
+        return "Locked your Mac screen."
     }
 
     static func runSecurityScan(_ kind: KramaSecurityScanChoice, on state: IslandState? = IslandState.shared) -> String {
@@ -289,17 +288,17 @@ struct SetKeepAwakeIntent: AppIntent {
 
 @available(macOS 27.3, *)
 @AppIntent(.tool)
-struct LockWithPrivacyShieldIntent: AppIntent {
-    static var title: LocalizedStringResource = "Lock Mac with Privacy Shield"
+struct LockMacScreenIntent: AppIntent {
+    static var title: LocalizedStringResource = "Lock Mac Screen"
     static var description = IntentDescription(
-        "Locks all connected displays with KramaIsland's frosted Privacy Shield and Face Scan / Touch ID unlock.",
+        "Locks your Mac screen immediately via macOS Lock Screen.",
         categoryName: "Security"
     )
     static var openAppWhenRun: Bool = false
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let message = KramaIntentDispatcher.lockWithPrivacyShield()
+        let message = KramaIntentDispatcher.lockMacScreen()
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }
@@ -402,13 +401,13 @@ struct KramaShortcutsProvider: AppShortcutsProvider {
             systemImageName: "bell.slash.fill"
         )
         AppShortcut(
-            intent: LockWithPrivacyShieldIntent(),
+            intent: LockMacScreenIntent(),
             phrases: [
                 "Lock my Mac with \(.applicationName)",
-                "Enable Privacy Shield in \(.applicationName)",
+                "Lock screen with \(.applicationName)",
             ],
-            shortTitle: "Privacy Shield",
-            systemImageName: "lock.shield.fill"
+            shortTitle: "Lock Screen",
+            systemImageName: "lock.fill"
         )
         AppShortcut(
             intent: RunSecurityScanIntent(),

@@ -85,20 +85,20 @@ struct HomeGrid: View {
         case .calendar:
             HomeAgenda(calendar: state.calendar, now: now) { open(.calendar) }
         case .tasks:
-            HomeTasks(store: state.tasks, locked: state.isPrivateContentLocked) { open(.tasks) }
+            HomeTasks(store: state.tasks) { open(.tasks) }
         case .weather:
             HomeWeather(module: state.weather)
         case .notes:
-            HomeNotes(notes: state.notes, locked: state.isPrivateContentLocked, preview: preview,
+            HomeNotes(notes: state.notes, preview: preview,
                       open: { open(.notes) }, activate: { open(.home) })
         case .shelf:
             HomeShelf(shelf: state.shelf) { open(.shelf) }
         case .shortcuts:
-            HomeShortcuts(locked: state.isPrivateContentLocked, unlock: { open(.tasks) })
+            HomeShortcuts()
         case .mirror:
             HomeMirror()
         case .clipboard:
-            HomeClipboard(clipboard: state.clipboard, locked: state.isPrivateContentLocked) { open(.shelf) }
+            HomeClipboard(clipboard: state.clipboard) { open(.shelf) }
         case .messages:
             HomeMessages(state: state) {
                 state.selectedNotificationCategory = .message
@@ -424,11 +424,10 @@ private struct HomeAgenda: View {
 
 private struct HomeTasks: View {
     @ObservedObject var store: IslandTaskStore
-    let locked: Bool
     let open: () -> Void
 
     var body: some View {
-        if !locked && store.pending.isEmpty && store.errorMessage == nil {
+        if store.pending.isEmpty && store.errorMessage == nil {
             VStack(spacing: 8) {
                 Image(systemName: "checklist").font(.system(size: 22)).foregroundStyle(UI.timer)
                 Text(store.items.isEmpty ? "No tasks yet" : "All done").font(UI.title(12)).foregroundStyle(UI.secondaryText)
@@ -446,10 +445,9 @@ private struct HomeTasks: View {
     private var taskList: some View {
         VStack(alignment: .leading, spacing: 6) {
             WidgetHeading(widget: .tasks, open: open)
-            if locked || store.errorMessage != nil {
+            if store.errorMessage != nil {
                 Button(action: open) {
-                    Label(locked ? "Unlock tasks" : (store.errorMessage == nil ? "Add a task" : "Review tasks"),
-                          systemImage: locked ? "lock.fill" : "plus.circle")
+                    Label("Review tasks", systemImage: "plus.circle")
                         .font(UI.body(12))
                         .foregroundStyle(UI.secondaryText)
                         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)

@@ -79,7 +79,7 @@ struct SecuritySettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Text("100% on-device macOS defense: hidden dotfiles & chflags UF_HIDDEN scanner, patched/dylib-injected app detector, fake Apple app & cache malware hunter, BTM login items, browser debug port 9222 cookie guard, RAT detection, and 10-point system posture.")
+                Text("On-device macOS defense for hidden files, patched apps, cache & download drops, BTM login items, remote access, and 10-point system posture.")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
