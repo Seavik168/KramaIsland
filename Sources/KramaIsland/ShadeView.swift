@@ -32,6 +32,7 @@ struct ShadeContent: View {
     @State private var showBatteryDetails = false
     @State private var showMoreControls = false
     @State private var showBluetoothDevices = false
+    @State private var showMessageComposer = false
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     let preview: Bool
@@ -56,7 +57,8 @@ struct ShadeContent: View {
 
     private var minimalHeader: Bool {
         effectiveTab == .home || effectiveTab == .calendar || effectiveTab == .music ||
-        effectiveTab == .terminal || effectiveTab == .agents || (effectiveTab == .shelf && settings.compactDock && settings.shelfEnabled)
+        effectiveTab == .terminal || effectiveTab == .agents || effectiveTab == .notifications ||
+        (effectiveTab == .shelf && settings.compactDock && settings.shelfEnabled)
     }
 
     private var effectiveTab: ShadeTab {
@@ -580,14 +582,80 @@ struct ShadeContent: View {
 
     @ViewBuilder
     private func notificationsWorkspace(isHorizontal: Bool) -> some View {
-        VStack(spacing: 10) {
-            MessageComposer()
+        VStack(alignment: .leading, spacing: 10) {
+            inboxHeader(compact: !isHorizontal)
+
+            if showMessageComposer {
+                MessageComposer()
+                    .transition(.opacity)
+            }
+
             if state.hasNotifications {
-                NotificationHubSection(state: state, isHorizontal: isHorizontal)
+                NotificationHubSection(state: state, isCompact: !isHorizontal)
             } else {
                 notificationsEmptyCard
             }
         }
+        .animation(UI.smoothTransition, value: showMessageComposer)
+    }
+
+    private func inboxHeader(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text("Inbox")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(UI.primaryText)
+
+            if state.unreadCount > 0 {
+                Text("\(state.unreadCount)")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(UI.primaryText.opacity(0.92))
+                    .padding(.horizontal, 6.5)
+                    .frame(height: 18)
+                    .background(UI.glassControlGradient(hovering: false), in: Capsule())
+                    .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.6))
+            }
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 5) {
+                IconButton(
+                    symbol: "square.and.pencil",
+                    size: 22,
+                    active: showMessageComposer,
+                    help: showMessageComposer ? "Hide quick message composer" : "New quick message"
+                ) {
+                    Feedback.tap()
+                    withAnimation(UI.smoothTransition) { showMessageComposer.toggle() }
+                }
+                IconButton(
+                    symbol: "arrow.clockwise",
+                    size: 22,
+                    help: "Check macOS Notification Center for new alerts"
+                ) {
+                    Feedback.tap()
+                    state.refreshNotifications(resetDismissed: false)
+                }
+                IconButton(
+                    symbol: "gearshape",
+                    size: 22,
+                    help: "Notification settings"
+                ) {
+                    SettingsWindowController.shared.show(tab: "notifications")
+                }
+                if state.hasNotifications {
+                    PillButton(
+                        title: compact ? "Clear" : "Clear All",
+                        small: true,
+                        help: "Clear all notifications from Inbox"
+                    ) {
+                        state.clearAll()
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 2)
+        .padding(.top, 2)
     }
 
     // MARK: - Battery Status Surface (Monochrome + Minimal Semantic Critical/Charging)
@@ -774,75 +842,74 @@ struct ShadeContent: View {
             switch engine {
             case .needsPermission: return "bell.badge.slash.fill"
             case .liveOnly: return "bell.badge.fill"
-            case .fullAndLive, .fullOnly: return "bell.slash.fill"
+            case .fullAndLive, .fullOnly: return "tray.fill"
             }
         }()
         let title: String = {
             switch engine {
             case .needsPermission: return "Enable Notification Sync"
-            case .liveOnly: return "Listening for live alerts"
-            case .fullAndLive, .fullOnly: return "No notifications"
+            case .liveOnly: return "Listening for Live Alerts"
+            case .fullAndLive, .fullOnly: return "All Caught Up"
             }
         }()
         let subtitle: String = {
             switch engine {
-            case .needsPermission: return "Choose live banners or history in Notifications"
-            case .liveOnly: return "History is optional. Manage access in Notifications."
+            case .needsPermission: return "Allow notification access in Settings to mirror macOS and iPhone alerts here."
+            case .liveOnly: return "Live banners appear automatically. Enable History in Settings for past notifications."
             case .fullAndLive, .fullOnly:
                 return state.notificationsClearedBefore > 0
-                    ? "Cleared earlier alerts · New alerts appear here automatically"
-                    : "Synced with macOS Notification Center"
+                    ? "Earlier alerts were cleared. New notifications will appear here automatically."
+                    : "Synced with macOS Notification Center. New alerts will appear here automatically."
             }
         }()
 
-        return HStack(spacing: 8) {
+        return VStack(spacing: 10) {
             IconBadge(
                 symbol: symbol,
                 tint: engine == .needsPermission ? UI.semanticWarning : UI.secondaryText,
-                size: 24
+                size: 36
             )
-            VStack(alignment: .leading, spacing: 1) {
+
+            VStack(spacing: 3) {
                 Text(title)
-                    .font(UI.title(11))
-                    .lineLimit(1)
+                    .font(UI.title(13))
+                    .foregroundStyle(UI.primaryText)
                 Text(subtitle)
-                    .font(UI.body(9.5))
+                    .font(UI.body(11))
                     .foregroundStyle(UI.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.9)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 320)
             }
-            Spacer(minLength: 4)
-            if engine == .needsPermission || engine == .liveOnly {
-                PillButton(
-                    title: engine == .needsPermission ? "Allow" : "History",
-                    symbol: "lock.open.fill",
-                    prominent: engine == .needsPermission,
-                    small: true,
-                    help: "Open KramaIsland notification settings"
-                ) {
-                    SettingsWindowController.shared.show(tab: "notifications")
+
+            HStack(spacing: 7) {
+                if engine == .needsPermission || engine == .liveOnly {
+                    PillButton(
+                        title: engine == .needsPermission ? "Enable in Settings" : "Notification Settings",
+                        symbol: "bell.badge",
+                        prominent: engine == .needsPermission,
+                        small: true
+                    ) {
+                        SettingsWindowController.shared.show(tab: "notifications")
+                    }
+                } else if state.notificationsClearedBefore > 0 || !state.dismissed.isEmpty {
+                    PillButton(
+                        title: "Restore Recent",
+                        symbol: "arrow.uturn.backward",
+                        small: true,
+                        help: "Restore recent notifications from macOS Notification Center"
+                    ) {
+                        Feedback.tap()
+                        state.refreshNotifications(resetDismissed: true)
+                    }
                 }
-            } else if state.notificationsClearedBefore > 0 || !state.dismissed.isEmpty {
-                PillButton(
-                    title: "Restore",
-                    symbol: "arrow.uturn.backward",
-                    small: true,
-                    help: "Restore recent notifications from macOS Notification Center"
-                ) {
-                    Feedback.tap()
-                    state.refreshNotifications(resetDismissed: true)
-                }
             }
-            IconButton(
-                symbol: "arrow.clockwise",
-                size: UI.compactButtonSize,
-                help: "Check macOS Notification Center for new notifications"
-            ) {
-                Feedback.tap()
-                state.refreshNotifications(resetDismissed: false)
-            }
+            .padding(.top, 2)
         }
-        .islandCard(padding: 7)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 22)
+        .padding(.horizontal, 16)
+        .islandCard(padding: 0)
     }
 }
 
@@ -1741,54 +1808,52 @@ private struct QuickFileRow: View {
 
 struct NotificationHubSection: View {
     @ObservedObject var state: IslandState
-    var isHorizontal: Bool = false
-
-    private static let twoColumns = Array(repeating: GridItem(.flexible(), spacing: UI.columnGap, alignment: .top), count: 2)
+    var isCompact: Bool = false
+    @Environment(\.islandTheme) private var islandTheme
 
     private var categories: [NotchNotification.Category] {
         state.availableNotificationCategories
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5.5) {
-            HStack(spacing: 5) {
-                Image(systemName: "bell.badge.fill")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(UI.secondaryText)
-                Text("NOTIFICATIONS")
-                    .font(UI.sectionTitle)
-                    .tracking(0.6)
-                    .foregroundStyle(UI.secondaryText)
-                    .lineLimit(1)
-                    .fixedSize()
-                Text("\(state.unreadCount)")
-                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(UI.primaryText.opacity(0.88))
-                    .padding(.horizontal, 4.5)
-                    .padding(.vertical, 1)
-                    .background(UI.controlFill, in: Capsule())
-
-                if categories.count >= 2 && !isHorizontal {
-                    Spacer(minLength: 0)
-                    Menu {
-                        Button("All") { state.selectedNotificationCategory = nil }
-                        ForEach(categories) { category in
-                            Button { state.selectedNotificationCategory = category } label: {
-                                Label(category.rawValue, systemImage: category.symbol)
+        VStack(alignment: .leading, spacing: 9) {
+            if categories.count >= 2 {
+                if isCompact {
+                    HStack {
+                        Menu {
+                            Button("All Notifications") { state.selectedNotificationCategory = nil }
+                            ForEach(categories) { category in
+                                Button { state.selectedNotificationCategory = category } label: {
+                                    Label(category.rawValue, systemImage: category.symbol)
+                                }
                             }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "line.3.horizontal.decrease")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                Text(state.selectedNotificationCategory?.rawValue ?? "All")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(UI.tertiaryText)
+                            }
+                            .foregroundStyle(UI.primaryText)
+                            .padding(.horizontal, 9)
+                            .frame(height: 24)
+                            .contentShape(Capsule())
                         }
-                    } label: {
-                        Label(state.selectedNotificationCategory?.rawValue ?? "All",
-                              systemImage: "line.3.horizontal.decrease.circle")
-                            .font(UI.title(10)).lineLimit(1)
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .background(UI.glassControlGradient(hovering: false, theme: islandTheme), in: Capsule())
+                        .overlay(Capsule().strokeBorder(UI.controlEdge(theme: islandTheme), lineWidth: 0.6))
+                        .accessibilityLabel("Filter notifications")
+                        Spacer()
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .accessibilityLabel("Filter notifications")
-                } else if categories.count >= 2 {
+                } else {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 3.5) {
+                        HStack(spacing: 3) {
                             filterChip(title: "All", symbol: nil, selected: state.selectedNotificationCategory == nil) {
                                 withAnimation(UI.smoothTransition) { state.selectedNotificationCategory = nil }
                             }
@@ -1800,42 +1865,15 @@ struct NotificationHubSection: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 1)
+                        .padding(3)
+                        .background(UI.insetSurfaceFill(theme: islandTheme), in: Capsule())
+                        .overlay(Capsule().strokeBorder(UI.insetSurfaceEdge(theme: islandTheme), lineWidth: 0.6))
                     }
-                } else {
-                    Spacer(minLength: 4)
                 }
-
-                IconButton(symbol: "arrow.clockwise", size: 18, help: "Check for new notifications") {
-                    Feedback.tap()
-                    state.refreshNotifications(resetDismissed: false)
-                }
-
-                Button {
-                    state.clearAll()
-                } label: {
-                    Text("Clear")
-                        .font(.system(size: 9, weight: .semibold))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .foregroundStyle(Color.white.opacity(0.84))
-                        .padding(.horizontal, 7)
-                        .frame(height: 18)
-                        .background(UI.controlFill, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 0.6))
-                }
-                .buttonStyle(MonoPressableButtonStyle())
-                .help("Clear all notifications")
             }
-            .padding(.horizontal, 2)
 
-            if isHorizontal && state.groups.count >= 2 {
-                LazyVGrid(columns: Self.twoColumns, alignment: .leading, spacing: UI.columnGap) {
-                    ForEach(state.groups) { group in
-                        NotificationGroupCard(group: group, state: state)
-                    }
-                }
-            } else {
+            // Clean single-column executive feed so headlines, bodies, and timestamps breathe naturally
+            VStack(spacing: 8) {
                 ForEach(state.groups) { group in
                     NotificationGroupCard(group: group, state: state)
                 }
@@ -1844,27 +1882,28 @@ struct NotificationHubSection: View {
     }
 
     private func filterChip(title: String, symbol: String?, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 3) {
+        Button {
+            Feedback.tap()
+            action()
+        } label: {
+            HStack(spacing: 4) {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 8, weight: .semibold))
+                    Image(systemName: symbol)
+                        .font(.system(size: 9, weight: .semibold))
                 }
                 Text(title)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
                     .lineLimit(1)
                     .fixedSize()
             }
-            .foregroundStyle(selected ? UI.onActiveSurface : Color.white.opacity(0.84))
-            .padding(.horizontal, 6.5)
-            .frame(height: 18)
+            .foregroundStyle(selected ? UI.onActiveSurface : UI.secondaryText)
+            .padding(.horizontal, 9)
+            .frame(height: 22)
             .background {
                 if selected {
-                    Capsule().fill(UI.activeSurfaceGradient)
-                } else {
-                    Capsule().fill(UI.glassControlGradient(hovering: false))
+                    Capsule().fill(UI.isLiquidGlass(for: islandTheme) ? AnyShapeStyle(UI.activeSurfaceGradient) : AnyShapeStyle(UI.activeSurface))
                 }
             }
-            .overlay(Capsule().strokeBorder(selected ? UI.tileActiveEdge : UI.controlEdge, lineWidth: 0.55))
             .contentShape(Capsule())
         }
         .buttonStyle(MonoPressableButtonStyle())
@@ -1874,6 +1913,7 @@ struct NotificationHubSection: View {
 struct NotificationGroupCard: View {
     let group: NotificationGroup
     @ObservedObject var state: IslandState
+    @Environment(\.islandTheme) private var islandTheme
     @State private var expanded = false
     @State private var headerHovering = false
 
@@ -1889,23 +1929,55 @@ struct NotificationGroupCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Eyebrow(image: group.icon, group.appName, count: group.notes.count) {
+            HStack(spacing: 7) {
+                Image(nsImage: group.icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 18, height: 18)
+                    .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+
+                Text(group.appName)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(UI.primaryText.opacity(0.92))
+                    .lineLimit(1)
+
+                if group.notes.count > 1 {
+                    Text("\(group.notes.count)")
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(UI.secondaryText)
+                        .padding(.horizontal, 5.5)
+                        .frame(height: 16)
+                        .background(UI.glassControlGradient(hovering: false, theme: islandTheme), in: Capsule())
+                        .overlay(Capsule().strokeBorder(UI.controlEdge(theme: islandTheme), lineWidth: 0.5))
+                }
+
+                Spacer(minLength: 4)
+
                 if headerHovering {
-                    IconButton(symbol: "bell.slash.fill", size: 17, help: "Mute \(group.appName) notifications") {
+                    IconButton(symbol: "bell.slash.fill", size: 19, help: "Mute \(group.appName) notifications") {
                         state.muteNotifications(for: group.bundleID, appName: group.appName)
                     }
                     .transition(.opacity)
                 }
-                IconButton(symbol: "xmark", size: 17, help: "Clear \(group.appName)") {
+                IconButton(symbol: "xmark", size: 19, help: "Clear \(group.appName)") {
                     state.dismissGroup(group)
                 }
             }
-            .padding(.bottom, 4.5)
+            .padding(.horizontal, 4)
+            .padding(.bottom, 7)
             .onHover { headerHovering = $0 }
             .animation(UI.smoothTransition, value: headerHovering)
 
+            HairlineDivider()
+                .padding(.bottom, 5)
+
             ForEach(Array(visibleNotes.enumerated()), id: \.element.id) { index, note in
-                if index > 0 { HairlineDivider().padding(.vertical, 3.5) }
+                if index > 0 {
+                    HairlineDivider()
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 4)
+                }
                 NotificationRow(
                     note: note,
                     onOpen: { state.open(note) },
@@ -1917,25 +1989,28 @@ struct NotificationGroupCard: View {
             }
 
             if hiddenCount > 0 {
-                HairlineDivider().padding(.vertical, 3.5)
+                HairlineDivider()
+                    .padding(.vertical, 5)
                 Button {
+                    Feedback.tap()
                     withAnimation(UI.smoothTransition) { expanded.toggle() }
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 8.5, weight: .bold))
                         Text(expanded ? "Show fewer" : "Show \(hiddenCount) more")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10.5, weight: .semibold))
                         Spacer()
                     }
                     .foregroundStyle(UI.secondaryText)
-                    .padding(.vertical, 1)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(MonoPressableButtonStyle())
             }
         }
-        .islandCard(padding: 7)
+        .islandCard(padding: 11)
     }
 }
 
@@ -1948,8 +2023,10 @@ struct NotificationRow: View {
     let onOpenURL: (URL) -> Void
 
     @ObservedObject private var settings = AppSettings.shared
+    @Environment(\.islandTheme) private var islandTheme
     @State private var hovering = false
     @State private var copiedCode = false
+    @State private var copiedText = false
 
     private var hideBody: Bool { settings.privacyHideNotificationBody }
     private var showsSubtitle: Bool { !hideBody && !note.title.isEmpty && !note.subtitle.isEmpty }
@@ -1957,24 +2034,52 @@ struct NotificationRow: View {
     private var activeURL: URL? { hideBody ? nil : note.actionURL }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1.5) {
-            HStack(alignment: .center, spacing: 5) {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .center, spacing: 6) {
                 Text(note.headline)
-                    .font(UI.title(11))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(UI.primaryText)
                     .lineLimit(1)
+
                 if note.isFromiPhone {
-                    Image(systemName: "iphone")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(UI.info.opacity(0.9))
-                        .help("From iPhone Mirroring")
+                    HStack(spacing: 2.5) {
+                        Image(systemName: "iphone")
+                            .font(.system(size: 8, weight: .semibold))
+                        Text("iPhone")
+                            .font(.system(size: 8.5, weight: .semibold))
+                    }
+                    .foregroundStyle(UI.info)
+                    .padding(.horizontal, 5)
+                    .frame(height: 15.5)
+                    .background(UI.info.opacity(0.14), in: Capsule())
+                    .help("Mirrored from iPhone")
                 }
-                Spacer(minLength: 4)
+
+                Spacer(minLength: 6)
+
                 if hovering {
-                    IconButton(symbol: "xmark", size: 15, help: "Dismiss", action: onDismiss)
+                    HStack(spacing: 4) {
+                        if !hideBody, !note.body.isEmpty || !note.title.isEmpty {
+                            IconButton(
+                                symbol: copiedText ? "checkmark" : "doc.on.doc",
+                                size: 18,
+                                tint: copiedText ? UI.semanticPositive : nil,
+                                help: "Copy notification text"
+                            ) {
+                                let text = [note.title, note.subtitle, note.body].filter { !$0.isEmpty }.joined(separator: "\n")
+                                let pb = NSPasteboard.general
+                                pb.clearContents()
+                                pb.setString(text, forType: .string)
+                                Feedback.tap()
+                                copiedText = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copiedText = false }
+                            }
+                        }
+                        IconButton(symbol: "xmark", size: 18, help: "Dismiss", action: onDismiss)
+                    }
                 } else {
                     Text(NotificationBannerView.relative(note.date))
-                        .font(.system(size: 8.5, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(UI.tertiaryText)
                 }
@@ -1982,76 +2087,64 @@ struct NotificationRow: View {
 
             if showsSubtitle {
                 Text(note.subtitle)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.76))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.80))
                     .lineLimit(1)
             }
 
             if hideBody {
-                HStack(spacing: 4) {
+                HStack(spacing: 4.5) {
                     Image(systemName: "lock.fill")
-                        .font(.system(size: 8, weight: .semibold))
+                        .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(UI.secondaryText)
                     Text("Notification content hidden")
                 }
-                .font(UI.body(9.5))
+                .font(.system(size: 11, weight: .regular))
                 .foregroundStyle(UI.secondaryText)
             } else if !note.body.isEmpty {
                 Text(note.body)
-                    .font(UI.body(9.5))
+                    .font(.system(size: 11.5, weight: .regular))
                     .foregroundStyle(UI.secondaryText)
+                    .lineSpacing(1.5)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             if activeOTP != nil || activeURL != nil {
-                HStack(spacing: 4) {
+                HStack(spacing: 6) {
                     if let code = activeOTP {
-                        Button {
+                        PillButton(
+                            title: copiedCode ? "Copied" : "Copy \(code)",
+                            symbol: copiedCode ? "checkmark" : "key.fill",
+                            prominent: true,
+                            tint: copiedCode ? UI.semanticPositive : nil,
+                            small: true
+                        ) {
                             copiedCode = true
                             onCopyOTP(code)
                             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copiedCode = false }
-                        } label: {
-                            HStack(spacing: 3) {
-                                Image(systemName: copiedCode ? "checkmark" : "key.fill")
-                                    .font(.system(size: 8, weight: .bold))
-                                Text(copiedCode ? "Copied" : "Copy \(code)")
-                                    .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                            }
-                            .foregroundStyle(copiedCode ? UI.onActiveSurface : UI.primaryText)
-                            .padding(.horizontal, 6.5)
-                            .frame(height: 18)
-                            .background(copiedCode ? UI.semanticPositive : UI.tileActiveFill, in: Capsule())
                         }
-                        .buttonStyle(MonoPressableButtonStyle())
                     }
                     if let url = activeURL {
-                        Button { onOpenURL(url) } label: {
-                            HStack(spacing: 3) {
-                                Image(systemName: "arrow.up.right")
-                                    .font(.system(size: 8, weight: .bold))
-                                Text(url.host?.replacingOccurrences(of: "www.", with: "") ?? "Open Link")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .lineLimit(1)
-                            }
-                            .foregroundStyle(Color.white.opacity(0.86))
-                            .padding(.horizontal, 6.5)
-                            .frame(height: 18)
-                            .background(UI.controlFill, in: Capsule())
+                        PillButton(
+                            title: note.isMeetingLink ? "Join Meeting" : (url.host?.replacingOccurrences(of: "www.", with: "") ?? "Open Link"),
+                            symbol: note.isMeetingLink ? "video.fill" : "arrow.up.right",
+                            prominent: note.isMeetingLink,
+                            tint: note.isMeetingLink ? UI.semanticPositive : nil,
+                            small: true
+                        ) {
+                            onOpenURL(url)
                         }
-                        .buttonStyle(MonoPressableButtonStyle())
                     }
                 }
-                .padding(.top, 1.5)
+                .padding(.top, 3)
             }
         }
-        .padding(.horizontal, 5)
-        .padding(.vertical, 3.5)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 6)
         .background(
-            hovering ? UI.tileFill : Color.clear,
-            in: RoundedRectangle(cornerRadius: UI.pillRadius, style: .continuous)
+            hovering ? UI.glassTileGradient(active: false, hovering: true, theme: islandTheme) : LinearGradient(colors: [.clear], startPoint: .top, endPoint: .bottom),
+            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }

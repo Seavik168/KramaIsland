@@ -1063,7 +1063,7 @@ final class IslandState: ObservableObject {
     }
 
     /// Shows a notification banner transiently under the notch without inserting synthetic previews into Inbox.
-    private func presentBannerOnly(_ note: NotchNotification) {
+    func presentBannerOnly(_ note: NotchNotification) {
         guard settings.notificationsEnabled else { return }
         if settings.notificationSound {
             NSSound(named: "Pop")?.play()
