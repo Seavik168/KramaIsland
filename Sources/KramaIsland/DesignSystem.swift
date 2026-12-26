@@ -1,13 +1,64 @@
 import AppKit
 import SwiftUI
 
-/// Centralized Apple Native Liquid Glass Design System for KramaIsland.
-///
-/// Defines smoked optical-glass surfaces, top-lit specular hairline rims, restrained monochrome
-/// typography, spacing/dimension tokens, tactile interactive states, and reusable controls so the
-/// Dynamic Island shell, floating dock, Control Center, Home strip, Shelf, Inbox, Security Guard,
-/// Face Scan, and Launcher share one cohesive macOS Liquid Glass language.
+/// Visual appearance theme for KramaIsland surfaces, cards, floating dock, and HUDs.
+/// - `liquidGlass`: Smoked obsidian behind-window frosted glass with top-lit specular rims.
+/// - `normal`: Matte true-black hardware bezel with flat crisp graphite cards and uniform hairlines.
+enum IslandTheme: String, CaseIterable, Identifiable {
+    case liquidGlass
+    case normal
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .liquidGlass: return "Liquid Glass"
+        case .normal: return "Normal"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .liquidGlass: return "Crystal-clear refractive glass that lets your desktop shine through"
+        case .normal: return "True-black matte hardware finish with clean flat cards"
+        }
+    }
+
+    var shortCaption: String {
+        switch self {
+        case .liquidGlass: return "Clear refractive glass"
+        case .normal: return "True-black matte finish"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .liquidGlass: return "sparkles.rectangle.stack"
+        case .normal: return "rectangle.fill"
+        }
+    }
+}
+
+private struct IslandThemeEnvironmentKey: EnvironmentKey {
+    static let defaultValue: IslandTheme? = nil
+}
+
+extension EnvironmentValues {
+    var islandTheme: IslandTheme? {
+        get { self[IslandThemeEnvironmentKey.self] }
+        set { self[IslandThemeEnvironmentKey.self] = newValue }
+    }
+}
+
+/// Centralized Design System for KramaIsland supporting both **Liquid Glass** (smoked optical
+/// glass with top-lit specular rims) and **Normal** (true-black matte hardware bezel with clean
+/// flat graphite cards and uniform hairlines).
 enum UI {
+    static var isLiquidGlass: Bool { AppSettings.shared.islandTheme == .liquidGlass }
+    static func isLiquidGlass(for theme: IslandTheme?) -> Bool {
+        (theme ?? AppSettings.shared.islandTheme) == .liquidGlass
+    }
+
     // MARK: - Corner Radii
     static let cardRadius: CGFloat = 14
     static let tileRadius: CGFloat = 10
@@ -30,51 +81,90 @@ enum UI {
     static let iconRegular: CGFloat = 10.5
     static let iconMedium: CGFloat = 12
 
-    // MARK: - Smoked Obsidian Liquid Glass Palette
+    // MARK: - Crystal Liquid Glass & Matte Normal Palette
     /// Neutral optical obsidian stops (cool graphite crystal, free of muddy color cast).
-    static let glassObsidianTop = Color(red: 0.042, green: 0.046, blue: 0.060)
-    static let glassObsidianMid = Color(red: 0.064, green: 0.070, blue: 0.090)
-    static let glassObsidianBottom = Color(red: 0.088, green: 0.096, blue: 0.122)
+    static let glassObsidianTop = Color(red: 0.040, green: 0.048, blue: 0.072)
+    static let glassObsidianMid = Color(red: 0.056, green: 0.068, blue: 0.100)
+    static let glassObsidianBottom = Color(red: 0.078, green: 0.094, blue: 0.132)
 
-    static var cardFill: Color { .white.opacity(AppSettings.shared.translucentShade ? 0.072 : 0.055) }
-    static let cardHoverFill = Color.white.opacity(0.105)
-    static let cardStroke = Color.white.opacity(0.11)
+    /// Keep native macOS 26+ `NSGlassEffectView(.clear)` untinted (nil) so Apple's real-time
+    /// optical refraction stays crystal-clear over live desktop wallpaper and open windows, while
+    /// SwiftUI applies a calibrated ultra-light smoked glaze and specular rim on top.
+    static let liquidGlassShellTint: NSColor? = nil
+    static let liquidGlassDockTint: NSColor? = nil
+    static let liquidGlassCardTint: NSColor? = nil
 
-    /// Subtle top-lit frosted glass card fill.
-    static var cardGlassGradient: LinearGradient {
-        let translucent = AppSettings.shared.translucentShade
+    /// Matte Normal theme surfaces (clean flat neutral graphite on true-black hardware bezel).
+    static let normalCardSurface = Color(white: 0.092)
+    static let normalDockSurface = Color(white: 0.045)
+    static let normalInsetSurface = Color(white: 0.052)
+
+    static var cardFill: Color { isLiquidGlass ? .white.opacity(0.085) : normalCardSurface }
+    static let cardHoverFill = Color.white.opacity(0.115)
+    static let cardStroke = Color.white.opacity(0.13)
+
+    /// Adaptive card surface fill: smoked crystal glass in Liquid Glass, flat graphite in Normal.
+    static var cardGlassGradient: LinearGradient { cardGlassGradient(theme: nil) }
+    static func cardGlassGradient(theme: IslandTheme?) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            return LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0.115), location: 0.0),
+                    .init(color: .white.opacity(0.052), location: 0.44),
+                    .init(color: .white.opacity(0.026), location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
         return LinearGradient(
-            stops: [
-                .init(color: .white.opacity(translucent ? 0.105 : 0.072), location: 0.0),
-                .init(color: .white.opacity(translucent ? 0.058 : 0.048), location: 0.42),
-                .init(color: .white.opacity(translucent ? 0.038 : 0.036), location: 1.0),
-            ],
+            colors: [normalCardSurface, normalCardSurface],
             startPoint: .top,
             endPoint: .bottom
         )
     }
 
-    /// Crisp top-lit Liquid Glass specular hairline rim for cards.
-    static let cardEdge = LinearGradient(
-        stops: [
-            .init(color: .white.opacity(0.24), location: 0.0),
-            .init(color: .white.opacity(0.095), location: 0.42),
-            .init(color: .white.opacity(0.048), location: 1.0),
-        ],
-        startPoint: .top,
-        endPoint: .bottom
-    )
+    /// Adaptive hairline rim for cards: crisp top-lit glass vs clean uniform matte hairline.
+    static var cardEdge: LinearGradient { cardEdge(theme: nil) }
+    static func cardEdge(theme: IslandTheme?) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            return LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0.24), location: 0.0),
+                    .init(color: .white.opacity(0.095), location: 0.46),
+                    .init(color: .white.opacity(0.055), location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return LinearGradient(
+            colors: [.white.opacity(0.105), .white.opacity(0.105)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
 
-    /// High-clarity specular glass rim for outer shells, floating docks, and modal capsules.
-    static let glassRim = LinearGradient(
-        stops: [
-            .init(color: .white.opacity(0.32), location: 0.0),
-            .init(color: .white.opacity(0.13), location: 0.45),
-            .init(color: .white.opacity(0.075), location: 1.0),
-        ],
-        startPoint: .top,
-        endPoint: .bottom
-    )
+    /// Adaptive rim for outer shells, floating docks, and modal capsules.
+    static var glassRim: LinearGradient { glassRim(theme: nil) }
+    static func glassRim(theme: IslandTheme?) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            return LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0.32), location: 0.0),
+                    .init(color: .white.opacity(0.14), location: 0.45),
+                    .init(color: .white.opacity(0.18), location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return LinearGradient(
+            colors: [.white.opacity(0.15), .white.opacity(0.15)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
 
     static let tileFill = Color.white.opacity(0.055)
     static let tileHoverFill = Color.white.opacity(0.105)
@@ -83,43 +173,84 @@ enum UI {
     static let tileStroke = Color.white.opacity(0.095)
     static let tileActiveStroke = Color.white.opacity(0.24)
 
-    static let tileEdge = LinearGradient(
-        colors: [.white.opacity(0.17), .white.opacity(0.055)],
-        startPoint: .top,
-        endPoint: .bottom
-    )
-    static let tileHoverEdge = LinearGradient(
-        colors: [.white.opacity(0.26), .white.opacity(0.09)],
-        startPoint: .top,
-        endPoint: .bottom
-    )
-    static let tileActiveEdge = LinearGradient(
-        colors: [.white.opacity(0.34), .white.opacity(0.12)],
-        startPoint: .top,
-        endPoint: .bottom
-    )
+    static var tileEdge: LinearGradient { tileEdge(theme: nil) }
+    static func tileEdge(theme: IslandTheme?) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            return LinearGradient(
+                colors: [.white.opacity(0.24), .white.opacity(0.08)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.09)], startPoint: .top, endPoint: .bottom)
+    }
 
-    /// Recessed smoked glass fill for text editors, search fields, and instrument gauges.
-    static let insetSurfaceFill = Color.black.opacity(0.28)
-    static let insetSurfaceEdge = LinearGradient(
-        colors: [.white.opacity(0.13), .white.opacity(0.05)],
-        startPoint: .top,
-        endPoint: .bottom
-    )
+    static var tileHoverEdge: LinearGradient { tileHoverEdge(theme: nil) }
+    static func tileHoverEdge(theme: IslandTheme?) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            return LinearGradient(
+                colors: [.white.opacity(0.36), .white.opacity(0.12)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.16)], startPoint: .top, endPoint: .bottom)
+    }
+
+    static var tileActiveEdge: LinearGradient { tileActiveEdge(theme: nil) }
+    static func tileActiveEdge(theme: IslandTheme?) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            return LinearGradient(
+                colors: [.white.opacity(0.42), .white.opacity(0.16)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.22)], startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Recessed surface fill for text editors, search fields, and instrument gauges.
+    static var insetSurfaceFill: Color { isLiquidGlass ? Color.black.opacity(0.24) : normalInsetSurface }
+    static func insetSurfaceFill(theme: IslandTheme?) -> Color {
+        isLiquidGlass(for: theme) ? Color.black.opacity(0.24) : normalInsetSurface
+    }
+    static var insetSurfaceEdge: LinearGradient { insetSurfaceEdge(theme: nil) }
+    static func insetSurfaceEdge(theme: IslandTheme?) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            return LinearGradient(
+                colors: [.white.opacity(0.20), .white.opacity(0.075)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.09)], startPoint: .top, endPoint: .bottom)
+    }
 
     static let controlFill = Color.white.opacity(0.10)
     static let controlHoverFill = Color.white.opacity(0.17)
     static let controlPressedFill = Color.white.opacity(0.07)
-    static let controlEdge = LinearGradient(
-        colors: [.white.opacity(0.22), .white.opacity(0.065)],
-        startPoint: .top,
-        endPoint: .bottom
-    )
-    static let controlHoverEdge = LinearGradient(
-        colors: [.white.opacity(0.34), .white.opacity(0.12)],
-        startPoint: .top,
-        endPoint: .bottom
-    )
+    static var controlEdge: LinearGradient { controlEdge(theme: nil) }
+    static func controlEdge(theme: IslandTheme?) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            return LinearGradient(
+                colors: [.white.opacity(0.28), .white.opacity(0.09)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return LinearGradient(colors: [.white.opacity(0.115), .white.opacity(0.115)], startPoint: .top, endPoint: .bottom)
+    }
+    static var controlHoverEdge: LinearGradient { controlHoverEdge(theme: nil) }
+    static func controlHoverEdge(theme: IslandTheme?) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            return LinearGradient(
+                colors: [.white.opacity(0.42), .white.opacity(0.15)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return LinearGradient(colors: [.white.opacity(0.20), .white.opacity(0.20)], startPoint: .top, endPoint: .bottom)
+    }
 
     static let activeSurface = Color.white.opacity(0.93)
     static let activeSurfaceHover = Color.white.opacity(0.99)
@@ -174,51 +305,88 @@ enum UI {
         Motion.reduce ? .easeInOut(duration: 0.10) : .easeOut(duration: 0.16)
     }
 
-    /// Glass vertical sheen gradient for tiles and subtle surfaces.
-    static func glassTileGradient(active: Bool, hovering: Bool) -> LinearGradient {
-        if active {
-            let top = hovering ? 0.24 : 0.18
-            let bottom = hovering ? 0.14 : 0.10
+    /// Adaptive tile fill: vertical top-lit glass sheen in Liquid Glass, crisp flat matte in Normal.
+    static func glassTileGradient(active: Bool, hovering: Bool, theme: IslandTheme? = nil) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            if active {
+                let top = hovering ? 0.24 : 0.18
+                let bottom = hovering ? 0.14 : 0.10
+                return LinearGradient(
+                    colors: [.white.opacity(top), .white.opacity(bottom)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            let top = hovering ? 0.14 : 0.08
+            let bottom = hovering ? 0.075 : 0.036
             return LinearGradient(
                 colors: [.white.opacity(top), .white.opacity(bottom)],
                 startPoint: .top,
                 endPoint: .bottom
             )
         }
-        let top = hovering ? 0.14 : 0.08
-        let bottom = hovering ? 0.075 : 0.036
+        let flatOpacity: Double
+        if active {
+            flatOpacity = hovering ? 0.19 : 0.145
+        } else {
+            flatOpacity = hovering ? 0.10 : 0.06
+        }
         return LinearGradient(
-            colors: [.white.opacity(top), .white.opacity(bottom)],
+            colors: [.white.opacity(flatOpacity), .white.opacity(flatOpacity)],
             startPoint: .top,
             endPoint: .bottom
         )
     }
 
-    /// Glass vertical sheen gradient for circular and capsule controls.
-    static func glassControlGradient(hovering: Bool, tint: Color? = nil) -> LinearGradient {
-        if let tint {
+    /// Adaptive control fill: glass sheen in Liquid Glass, clean flat matte in Normal.
+    static func glassControlGradient(hovering: Bool, tint: Color? = nil, theme: IslandTheme? = nil) -> LinearGradient {
+        if isLiquidGlass(for: theme) {
+            if let tint {
+                return LinearGradient(
+                    colors: [tint.opacity(hovering ? 0.30 : 0.20), tint.opacity(hovering ? 0.16 : 0.10)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
             return LinearGradient(
-                colors: [tint.opacity(hovering ? 0.30 : 0.20), tint.opacity(hovering ? 0.16 : 0.10)],
+                colors: [.white.opacity(hovering ? 0.22 : 0.135), .white.opacity(hovering ? 0.11 : 0.068)],
                 startPoint: .top,
                 endPoint: .bottom
             )
         }
-        return LinearGradient(
-            colors: [.white.opacity(hovering ? 0.22 : 0.135), .white.opacity(hovering ? 0.11 : 0.068)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        if let tint {
+            let level = hovering ? 0.24 : 0.16
+            return LinearGradient(colors: [tint.opacity(level), tint.opacity(level)], startPoint: .top, endPoint: .bottom)
+        }
+        let level = hovering ? 0.17 : 0.105
+        return LinearGradient(colors: [.white.opacity(level), .white.opacity(level)], startPoint: .top, endPoint: .bottom)
     }
 }
 
-// MARK: - Behind-Window Frosted Glass Backdrop
+// MARK: - Native Behind-Window Liquid Glass Backdrop
 
-/// Real macOS frosted dark glass backdrop shared by the Dynamic Island surface, floating dock,
-/// and Privacy Shield verification card. Respects darkAqua vibrancy cleanly across macOS 13–27.
+/// Real macOS Liquid Glass backdrop shared by the Dynamic Island surface, floating dock, and
+/// Agent Review card. Uses Apple's native `NSGlassEffectView` (`.clear` refractive optical glass)
+/// on macOS 26+ so live desktop wallpaper and open windows shine cleanly through the surface with
+/// authentic curved lensing, falling back to behind-window `NSVisualEffectView` on macOS 13–25.
 struct IslandGlassBackdrop: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .hudWindow
+    var material: NSVisualEffectView.Material = .popover
+    var cornerRadius: CGFloat = 0
+    var tintColor: NSColor? = UI.liquidGlassShellTint
+    var interactive: Bool = false
 
-    func makeNSView(context: Context) -> NSVisualEffectView {
+    func makeNSView(context: Context) -> NSView {
+        if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView()
+            glass.style = .clear
+            glass.cornerRadius = cornerRadius
+            glass.tintColor = tintColor
+            glass.appearance = NSAppearance(named: .darkAqua)
+            if #available(macOS 27.0, *) {
+                glass.effectIsInteractive = interactive
+            }
+            return glass
+        }
         let view = NSVisualEffectView()
         view.material = material
         view.blendingMode = .behindWindow
@@ -227,62 +395,102 @@ struct IslandGlassBackdrop: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        if nsView.material != material { nsView.material = material }
-        nsView.state = .active
-        nsView.appearance = NSAppearance(named: .darkAqua)
+    func updateNSView(_ nsView: NSView, context: Context) {
+        if #available(macOS 26.0, *), let glass = nsView as? NSGlassEffectView {
+            if glass.style != .clear { glass.style = .clear }
+            if abs(glass.cornerRadius - cornerRadius) > 0.1 { glass.cornerRadius = cornerRadius }
+            glass.tintColor = tintColor
+            glass.appearance = NSAppearance(named: .darkAqua)
+            if #available(macOS 27.0, *) {
+                if glass.effectIsInteractive != interactive { glass.effectIsInteractive = interactive }
+            }
+            return
+        }
+        if let view = nsView as? NSVisualEffectView {
+            if view.material != material { view.material = material }
+            view.state = .active
+            view.appearance = NSAppearance(named: .darkAqua)
+        }
     }
 }
 
-/// Applies a smoked Liquid Glass behind-window frosted backdrop with top-lit optical sheen and
-/// specular rim to floating capsules (such as the detached navigation dock and Privacy Shield status
-/// pill). Uses `NSVisualEffectView` so borderless non-activating panels and offscreen snapshots
-/// render with identical fidelity across macOS 13–27 while honoring Reduce Transparency.
+/// Even-odd inverse capsule mask so floating glass capsules cast a crisp outer drop shadow
+/// without darkening the crystal-clear translucent interior behind the glass.
+struct InverseCapsuleShadowMask: Shape {
+    var outset: CGFloat = 48
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addRect(rect.insetBy(dx: -outset, dy: -outset))
+        p.addPath(Capsule().path(in: rect))
+        return p
+    }
+}
+
+/// Applies unmasked native Apple Liquid Glass (`NSGlassEffectView.Style.clear`) to floating
+/// capsules such as the detached navigation dock — keeping `NSGlassEffectView` free of any
+/// `CAShapeLayer` clip mask so real-time curved optical refraction works at full fidelity.
 struct NativeGlassCapsuleBackground: ViewModifier {
-    var tint: Color = UI.glassObsidianMid.opacity(0.68)
+    var tint: Color = UI.glassObsidianMid.opacity(0.24)
     var interactive: Bool = true
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.islandTheme) private var islandTheme
     @ObservedObject private var settings = AppSettings.shared
 
     func body(content: Content) -> some View {
-        let translucent = settings.translucentShade && !reduceTransparency
+        let theme = islandTheme ?? settings.islandTheme
+        let isGlass = theme == .liquidGlass
+        let translucent = isGlass && !reduceTransparency
         content
             .background {
-                ZStack {
-                    if translucent {
-                        IslandGlassBackdrop(material: .hudWindow)
-                    }
-                    Capsule().fill(
-                        LinearGradient(
-                            stops: [
-                                .init(color: UI.glassObsidianBottom.opacity(translucent ? 0.78 : 0.96), location: 0.0),
-                                .init(color: UI.glassObsidianMid.opacity(translucent ? 0.72 : 0.97), location: 0.48),
-                                .init(color: UI.glassObsidianTop.opacity(translucent ? 0.84 : 0.99), location: 1.0),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    if translucent {
-                        Capsule().fill(
-                            LinearGradient(
-                                colors: [tint.opacity(0.28), .clear],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        RadialGradient(
-                            colors: [.white.opacity(0.12), .white.opacity(0.02), .clear],
-                            center: .top,
-                            startRadius: 0,
-                            endRadius: 120
-                        )
+                GeometryReader { geo in
+                    ZStack {
+                        if isGlass {
+                            if translucent {
+                                // Keep NSGlassEffectView completely unmasked on macOS 26+ (its
+                                // native cornerRadius = height/2 is already a perfect capsule).
+                                if #available(macOS 26.0, *) {
+                                    IslandGlassBackdrop(
+                                        material: .popover,
+                                        cornerRadius: geo.size.height / 2,
+                                        tintColor: UI.liquidGlassDockTint,
+                                        interactive: interactive
+                                    )
+                                } else {
+                                    IslandGlassBackdrop(
+                                        material: .popover,
+                                        cornerRadius: geo.size.height / 2,
+                                        tintColor: UI.liquidGlassDockTint,
+                                        interactive: interactive
+                                    )
+                                    .clipShape(Capsule())
+                                }
+                                // Whisper-light dark contrast anchor so white dock icons pop over bright wallpaper
+                                // while preserving pure curved Liquid Glass refraction.
+                                Capsule().fill(Color.black.opacity(0.22))
+                            } else {
+                                Capsule().fill(
+                                    LinearGradient(
+                                        colors: [UI.glassObsidianBottom.opacity(0.95), UI.glassObsidianTop.opacity(0.98)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                            }
+                        } else {
+                            Capsule().fill(UI.normalDockSurface)
+                        }
                     }
                 }
-                .clipShape(Capsule())
             }
-            .overlay(Capsule().strokeBorder(UI.glassRim, lineWidth: 0.85))
-            .clipShape(Capsule())
+            .overlay(
+                Capsule().strokeBorder(
+                    isGlass && translucent
+                        ? LinearGradient(colors: [.white.opacity(0.24), .white.opacity(0.10), .white.opacity(0.16)], startPoint: .top, endPoint: .bottom)
+                        : UI.glassRim(theme: theme),
+                    lineWidth: isGlass ? 0.75 : 0.8
+                )
+            )
     }
 }
 
@@ -300,35 +508,49 @@ struct MonoPressableButtonStyle: ButtonStyle {
 
 // MARK: - Surfaces
 
-/// Unified smoked Liquid Glass card container with top-lit specular sheen, frosted hairline rim,
-/// continuous corners, and subtle ambient depth. Optional `tint` adds a delicate semantic wash.
+/// Unified card container adapting cleanly between smoked Liquid Glass and matte Normal surfaces.
 struct IslandCard: ViewModifier {
     var padding: CGFloat = UI.cardPadding
     var tint: Color? = nil
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.islandTheme) private var islandTheme
     @ObservedObject private var settings = AppSettings.shared
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: UI.cardRadius, style: .continuous)
-        let translucent = settings.translucentShade && !reduceTransparency
+        let theme = islandTheme ?? settings.islandTheme
+        let isGlass = theme == .liquidGlass
+        let translucent = isGlass && !reduceTransparency
         content
             .padding(padding)
             .background {
                 ZStack {
-                    if translucent {
-                        shape.fill(UI.cardGlassGradient)
+                    if isGlass {
+                        if translucent {
+                            // Smoked crystal glass pane: lets vivid wallpaper glow softly behind cards
+                            // sitting in the clear lower glass zone while keeping text effortlessly crisp.
+                            shape.fill(Color.black.opacity(0.26))
+                            shape.fill(UI.cardGlassGradient(theme: .liquidGlass))
+                        } else {
+                            shape.fill(Color.white.opacity(0.068))
+                        }
                     } else {
-                        shape.fill(Color.white.opacity(0.06))
+                        shape.fill(UI.normalCardSurface)
                     }
                     if let tint {
-                        shape.fill(
-                            LinearGradient(
-                                colors: [tint.opacity(0.20), tint.opacity(0.04)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                        if isGlass {
+                            shape.fill(
+                                LinearGradient(
+                                    colors: [tint.opacity(0.20), tint.opacity(0.04)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
                             )
-                        )
-                        .transition(.opacity)
+                            .transition(.opacity)
+                        } else {
+                            shape.fill(tint.opacity(0.11))
+                                .transition(.opacity)
+                        }
                     }
                 }
                 .animation(.easeInOut(duration: Motion.reduce ? 0.12 : 0.26), value: tint)
@@ -336,16 +558,22 @@ struct IslandCard: ViewModifier {
             .overlay(
                 shape.strokeBorder(
                     tint.map { t in
-                        LinearGradient(
-                            colors: [t.opacity(0.36), Color.white.opacity(0.07)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    } ?? UI.cardEdge,
+                        isGlass
+                            ? LinearGradient(
+                                colors: [t.opacity(0.36), Color.white.opacity(0.07)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            : LinearGradient(
+                                colors: [t.opacity(0.30), t.opacity(0.30)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                    } ?? UI.cardEdge(theme: theme),
                     lineWidth: 0.75
                 )
             )
-            .shadow(color: .black.opacity(translucent ? 0.18 : 0.10), radius: 6, y: 2)
+            .shadow(color: .black.opacity(isGlass ? (translucent ? 0.18 : 0.12) : 0.12), radius: isGlass ? 6 : 3, y: isGlass ? 2 : 1)
     }
 }
 
@@ -360,16 +588,24 @@ extension View {
 }
 
 struct HairlineDivider: View {
+    @Environment(\.islandTheme) private var islandTheme
+
     var body: some View {
-        Rectangle()
-            .fill(
-                LinearGradient(
-                    colors: [.white.opacity(0.03), .white.opacity(0.11), .white.opacity(0.03)],
-                    startPoint: .leading,
-                    endPoint: .trailing
+        if UI.isLiquidGlass(for: islandTheme) {
+            Rectangle()
+                .fill(
+                    LinearGradient(
+                        colors: [.white.opacity(0.03), .white.opacity(0.11), .white.opacity(0.03)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
                 )
-            )
-            .frame(height: 0.75)
+                .frame(height: 0.75)
+        } else {
+            Rectangle()
+                .fill(Color.white.opacity(0.09))
+                .frame(height: 0.75)
+        }
     }
 }
 
@@ -420,7 +656,7 @@ struct IconBadge: View {
     }
 }
 
-/// Circular Liquid Glass icon button with top-lit specular ring, hover lift, and accessibility label.
+/// Circular icon button adapting between top-lit Liquid Glass and crisp flat matte Normal.
 struct IconButton: View {
     let symbol: String
     var size: CGFloat = UI.headerButtonSize
@@ -428,6 +664,7 @@ struct IconButton: View {
     var active: Bool = false
     var help = ""
     let action: () -> Void
+    @Environment(\.islandTheme) private var islandTheme
     @State private var hovering = false
 
     var body: some View {
@@ -440,7 +677,7 @@ struct IconButton: View {
                     if active {
                         Circle().fill(hovering ? AnyShapeStyle(UI.activeSurfaceHover) : AnyShapeStyle(UI.activeSurfaceGradient))
                     } else {
-                        Circle().fill(UI.glassControlGradient(hovering: hovering, tint: tint))
+                        Circle().fill(UI.glassControlGradient(hovering: hovering, tint: tint, theme: islandTheme))
                     }
                 }
                 .overlay(
@@ -462,24 +699,30 @@ struct IconButton: View {
     }
 
     private var borderStyle: LinearGradient {
+        let isGlass = UI.isLiquidGlass(for: islandTheme)
         if active {
-            return LinearGradient(colors: [.white.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+            return isGlass
+                ? LinearGradient(colors: [.white.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                : LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.30)], startPoint: .top, endPoint: .bottom)
         }
         if let tint {
-            return LinearGradient(
-                colors: [tint.opacity(hovering ? 0.48 : 0.30), tint.opacity(0.08)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            return isGlass
+                ? LinearGradient(
+                    colors: [tint.opacity(hovering ? 0.48 : 0.30), tint.opacity(0.08)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                : LinearGradient(
+                    colors: [tint.opacity(hovering ? 0.42 : 0.28), tint.opacity(hovering ? 0.42 : 0.28)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
         }
-        return hovering ? UI.controlHoverEdge : UI.controlEdge
+        return hovering ? UI.controlHoverEdge(theme: islandTheme) : UI.controlEdge(theme: islandTheme)
     }
 }
 
-/// Compact Liquid Glass capsule button:
-/// - `prominent` (without tint): satin white glass pill with dark obsidian ink.
-/// - `prominent` (with semantic `tint`): luminous tinted glass pill with white ink & top specular rim.
-/// - default: frosted obsidian glass pill with top-lit specular hairline rim and crisp hover lift.
+/// Compact capsule button adapting between Liquid Glass and matte Normal.
 struct PillButton: View {
     let title: String
     var symbol: String? = nil
@@ -488,6 +731,7 @@ struct PillButton: View {
     var small = false
     var help = ""
     let action: () -> Void
+    @Environment(\.islandTheme) private var islandTheme
     @State private var hovering = false
 
     var body: some View {
@@ -530,42 +774,58 @@ struct PillButton: View {
     private var backgroundStyle: some View {
         if prominent {
             if let tint {
-                Capsule().fill(
-                    LinearGradient(
-                        colors: [tint.opacity(hovering ? 1.0 : 0.94), tint.opacity(hovering ? 0.86 : 0.78)],
-                        startPoint: .top,
-                        endPoint: .bottom
+                if UI.isLiquidGlass(for: islandTheme) {
+                    Capsule().fill(
+                        LinearGradient(
+                            colors: [tint.opacity(hovering ? 1.0 : 0.94), tint.opacity(hovering ? 0.86 : 0.78)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
                     )
-                )
+                } else {
+                    Capsule().fill(tint.opacity(hovering ? 0.96 : 0.88))
+                }
             } else {
-                Capsule().fill(hovering ? AnyShapeStyle(UI.activeSurfaceHover) : AnyShapeStyle(UI.activeSurfaceGradient))
+                Capsule().fill(hovering ? AnyShapeStyle(UI.activeSurfaceHover) : AnyShapeStyle(UI.isLiquidGlass(for: islandTheme) ? AnyShapeStyle(UI.activeSurfaceGradient) : AnyShapeStyle(UI.activeSurface)))
             }
         } else {
-            Capsule().fill(UI.glassControlGradient(hovering: hovering, tint: tint))
+            Capsule().fill(UI.glassControlGradient(hovering: hovering, tint: tint, theme: islandTheme))
         }
     }
 
     private var borderStyle: LinearGradient {
+        let isGlass = UI.isLiquidGlass(for: islandTheme)
         if prominent {
             if tint != nil {
-                return LinearGradient(colors: [.white.opacity(0.36), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom)
+                return isGlass
+                    ? LinearGradient(colors: [.white.opacity(0.36), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom)
+                    : LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.18)], startPoint: .top, endPoint: .bottom)
             }
-            return LinearGradient(colors: [.white.opacity(0.50), .clear], startPoint: .top, endPoint: .bottom)
+            return isGlass
+                ? LinearGradient(colors: [.white.opacity(0.50), .clear], startPoint: .top, endPoint: .bottom)
+                : LinearGradient(colors: [.clear, .clear], startPoint: .top, endPoint: .bottom)
         }
         if let tint {
-            return LinearGradient(
-                colors: [tint.opacity(hovering ? 0.50 : 0.34), tint.opacity(0.10)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            return isGlass
+                ? LinearGradient(
+                    colors: [tint.opacity(hovering ? 0.50 : 0.34), tint.opacity(0.10)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                : LinearGradient(
+                    colors: [tint.opacity(hovering ? 0.44 : 0.30), tint.opacity(hovering ? 0.44 : 0.30)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
         }
-        return hovering ? UI.controlHoverEdge : UI.controlEdge
+        return hovering ? UI.controlHoverEdge(theme: islandTheme) : UI.controlEdge(theme: islandTheme)
     }
 }
 
-/// Frosted glass keyboard shortcut badge (`⌥ Space`, `↩`).
+/// Adaptive keyboard shortcut badge (`⌥ Space`, `↩`).
 struct KeyCap: View {
     let text: String
+    @Environment(\.islandTheme) private var islandTheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 5.5, style: .continuous)
@@ -574,8 +834,8 @@ struct KeyCap: View {
             .foregroundStyle(UI.secondaryText)
             .padding(.horizontal, 6)
             .padding(.vertical, 2.5)
-            .background(UI.glassControlGradient(hovering: false), in: shape)
-            .overlay(shape.strokeBorder(UI.controlEdge, lineWidth: 0.6))
+            .background(UI.glassControlGradient(hovering: false, theme: islandTheme), in: shape)
+            .overlay(shape.strokeBorder(UI.controlEdge(theme: islandTheme), lineWidth: 0.6))
     }
 }
 
@@ -617,6 +877,7 @@ struct CompactStatusPill: View {
     let text: String
     var dotColor: Color? = nil
     var emphasized: Bool = false
+    @Environment(\.islandTheme) private var islandTheme
 
     var body: some View {
         HStack(spacing: 3.5) {
@@ -637,9 +898,9 @@ struct CompactStatusPill: View {
         .foregroundStyle(emphasized ? UI.primaryText : UI.secondaryText)
         .padding(.horizontal, 6.5)
         .frame(height: 18)
-        .background(UI.glassTileGradient(active: emphasized, hovering: false), in: Capsule())
+        .background(UI.glassTileGradient(active: emphasized, hovering: false, theme: islandTheme), in: Capsule())
         .overlay(
-            Capsule().strokeBorder(emphasized ? UI.tileActiveEdge : UI.controlEdge, lineWidth: 0.6)
+            Capsule().strokeBorder(emphasized ? UI.tileActiveEdge(theme: islandTheme) : UI.controlEdge(theme: islandTheme), lineWidth: 0.6)
         )
     }
 }
@@ -712,6 +973,7 @@ struct ExpandableDisclosureRow: View {
     let isExpanded: Bool
     var help: String = ""
     let action: () -> Void
+    @Environment(\.islandTheme) private var islandTheme
     @State private var hovering = false
 
     var body: some View {
@@ -745,12 +1007,12 @@ struct ExpandableDisclosureRow: View {
             .padding(.vertical, 4)
             .background {
                 if hovering || isExpanded {
-                    shape.fill(UI.glassTileGradient(active: false, hovering: hovering))
+                    shape.fill(UI.glassTileGradient(active: false, hovering: hovering, theme: islandTheme))
                 }
             }
             .overlay(
                 shape.strokeBorder(
-                    hovering || isExpanded ? UI.tileEdge : LinearGradient(colors: [.clear], startPoint: .top, endPoint: .bottom),
+                    hovering || isExpanded ? UI.tileEdge(theme: islandTheme) : LinearGradient(colors: [.clear], startPoint: .top, endPoint: .bottom),
                     lineWidth: 0.6
                 )
             )
@@ -881,6 +1143,7 @@ struct ControlModule: View {
     var disabled: Bool = false
     var help = ""
     let action: () -> Void
+    @Environment(\.islandTheme) private var islandTheme
     @State private var hovering = false
 
     var body: some View {
@@ -922,7 +1185,7 @@ struct ControlModule: View {
             .padding(.horizontal, 6.5)
             .frame(maxWidth: .infinity)
             .frame(height: UI.toggleHeight)
-            .background(UI.glassTileGradient(active: on, hovering: hovering), in: shape)
+            .background(UI.glassTileGradient(active: on, hovering: hovering, theme: islandTheme), in: shape)
             .overlay(shape.strokeBorder(tileBorder, lineWidth: 0.65))
             .contentShape(shape)
         }
@@ -962,7 +1225,7 @@ struct ControlModule: View {
     }
 
     private var tileBorder: LinearGradient {
-        if on { return UI.tileActiveEdge }
-        return hovering ? UI.tileHoverEdge : UI.tileEdge
+        if on { return UI.tileActiveEdge(theme: islandTheme) }
+        return hovering ? UI.tileHoverEdge(theme: islandTheme) : UI.tileEdge(theme: islandTheme)
     }
 }

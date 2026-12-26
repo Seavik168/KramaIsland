@@ -41,13 +41,13 @@
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Show your agenda, open meeting links and save events you create.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>KramaIsland uses the camera on-device for Face Scan verification, Away Auto-Lock presence checks, and the quick Camera Mirror before calls. No photos or videos are ever stored or uploaded.</string>
+	<string>KramaIsland uses the camera on-device for the quick Camera Mirror preview before calls. No photos or videos are ever stored or uploaded.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Animate music bars using system audio during playback. Audio is processed locally and never saved.</string>
+	<string>Capture system playback audio on-device for live video subtitles and reactive music bars. Audio is processed locally and never saved.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Use the microphone when you start voice following or note dictation.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Recognize speech on this Mac for note dictation and teleprompter scrolling.</string>
+	<string>Recognize speech on this Mac for live video subtitles, note dictation, and teleprompter scrolling.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>When you load or refresh Weather, KramaIsland sends rounded coordinates to Open-Meteo for a local forecast.</string>
 	<key>NSLocationUsageDescription</key>

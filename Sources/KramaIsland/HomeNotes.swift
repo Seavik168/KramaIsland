@@ -5,6 +5,7 @@ struct HomeNotes: View {
     let preview: Bool
     let open: () -> Void
     let activate: () -> Void
+    @Environment(\.islandTheme) private var islandTheme
     @State private var editor = NoteSelection()
     @State private var formatted = false
     @State private var copied = false
@@ -20,6 +21,7 @@ struct HomeNotes: View {
 
     var body: some View {
         let noteShape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let isGlass = UI.isLiquidGlass(for: islandTheme)
         HStack(spacing: 5) {
             VStack(spacing: 4) {
                 entry
@@ -28,17 +30,19 @@ struct HomeNotes: View {
             .padding(6)
             .background {
                 ZStack {
-                    noteShape.fill(UI.insetSurfaceFill)
-                    noteShape.fill(
-                        LinearGradient(
-                            colors: [.white.opacity(0.085), .white.opacity(0.03)],
-                            startPoint: .top,
-                            endPoint: .bottom
+                    noteShape.fill(isGlass ? UI.insetSurfaceFill(theme: islandTheme) : UI.normalCardSurface)
+                    if isGlass {
+                        noteShape.fill(
+                            LinearGradient(
+                                colors: [.white.opacity(0.085), .white.opacity(0.03)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                         )
-                    )
+                    }
                 }
             }
-            .overlay(noteShape.strokeBorder(UI.cardEdge, lineWidth: 0.75))
+            .overlay(noteShape.strokeBorder(UI.cardEdge(theme: islandTheme), lineWidth: 0.75))
             VStack(spacing: 4) {
                 ForEach(Array(tabs.enumerated()), id: \.element.id) { index, note in
                     let selected = note.id == notes.selectedID

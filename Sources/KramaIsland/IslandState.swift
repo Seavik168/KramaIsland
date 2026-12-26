@@ -77,9 +77,20 @@ final class IslandState: ObservableObject {
     @Published private(set) var isQuiet = false { didSet { refreshLayout() } }
     @Published var showMirror = false
     @Published var showAllClipboard = false
+    @Published var musicSubtitlesOpen = false {
+        didSet {
+            if !musicSubtitlesOpen {
+                musicSubtitlesExpanded = false
+                subtitles.deactivate()
+            }
+            refreshLayout()
+        }
+    }
+    @Published var musicSubtitlesExpanded = false
     @Published var shadeTab: ShadeTab = AppSettings.shared.openingTab {
         didSet {
             if oldValue == .controls && shadeTab != .controls { showMirror = false }
+            if oldValue == .music && shadeTab != .music { subtitles.deactivate() }
             if shadeTab != .home { editingWidgets = false }
         }
     }
@@ -190,12 +201,14 @@ final class IslandState: ObservableObject {
             l.dockHidden = settings.compactDockStyle == "hidden"
             l.workspace = l.mode == .expanded || !shadeTab.isAvailable(in: settings) ? .home : shadeTab
         }
+        l.musicSubtitlesOpen = musicSubtitlesOpen
         return l
     }
 
     // Modules
     let settings = AppSettings.shared
     let mediaController = MediaController()
+    let subtitles = MediaSubtitleEngine()
     let volume = VolumeController.shared
     let notificationWatcher = NotificationWatcher()
     let activities = ActivityCenter.shared
@@ -441,6 +454,7 @@ final class IslandState: ObservableObject {
             self.launcher.clearHistory()
             self.agentFeed.clear()
             self.mediaController.lyrics.removeAll()
+            self.subtitles.clearCache()
             self.settings.pinnedShortcuts = []
             self.shelf.clear()
             self.notes.clear()
@@ -728,6 +742,7 @@ final class IslandState: ObservableObject {
                : ears ? .compact
                : .collapsed
         l.smartTilingWidth = smartTiling.preferredIslandWidth
+        l.musicSubtitlesOpen = musicSubtitlesOpen
         l.showsMedia = media != nil
         l.compactEars = ears
         l.showsFooter = footerNotification != nil || hint != nil
@@ -1149,6 +1164,7 @@ final class IslandState: ObservableObject {
                 isShadeOpen.toggle()
             }
             if isShadeOpen { banner = nil }
+            else { subtitles.deactivate() }
         }
     }
 
@@ -1161,6 +1177,14 @@ final class IslandState: ObservableObject {
         toggleShade(on: target, tab: tab)
     }
 
+    func openMusicSubtitles(on displayID: CGDirectDisplayID? = nil) {
+        Feedback.tap()
+        openShade(on: displayID, tab: .music)
+        withAnimation(Motion.reduce ? .easeOut(duration: 0.14) : Motion.spring) {
+            musicSubtitlesOpen = true
+        }
+    }
+
     func editWidgets(on displayID: CGDirectDisplayID? = nil) {
         openShade(on: displayID, tab: .home)
         editingWidgets = true
@@ -1168,6 +1192,7 @@ final class IslandState: ObservableObject {
 
     func closeShade() {
         isSizePreviewActive = false
+        subtitles.deactivate()
         suppressHover(for: 0.25)
         withAnimation(Motion.quick) { isShadeOpen = false }
     }
@@ -1247,6 +1272,15 @@ final class IslandState: ObservableObject {
             QuickAction(id: "sleep", title: "Sleep", symbol: "moon.zzz.fill", keywords: ["sleep"]) { QuickSystem.sleepMac() },
             QuickAction(id: "trash", title: "Empty Trash", symbol: "trash.fill", keywords: ["trash", "empty"]) { QuickSystem.emptyTrash() },
             QuickAction(id: "dark", title: "Toggle Dark Mode", symbol: "circle.lefthalf.filled", keywords: ["dark", "light", "appearance", "theme"]) { QuickSystem.toggleDarkMode() },
+            QuickAction(id: "theme.liquidGlass", title: "Theme: Liquid Glass", symbol: "sparkles.rectangle.stack", keywords: ["theme", "liquid", "glass", "frosted", "translucent", "appearance", "style"]) {
+                AppSettings.shared.islandTheme = .liquidGlass
+            },
+            QuickAction(id: "theme.normal", title: "Theme: Normal (Matte Black)", symbol: "rectangle.fill", keywords: ["theme", "normal", "matte", "black", "solid", "opaque", "classic", "appearance", "style"]) {
+                AppSettings.shared.islandTheme = .normal
+            },
+            QuickAction(id: "theme.toggle", title: "Toggle Island Theme (Liquid Glass / Normal)", symbol: "circle.lefthalf.striped.horizontal", keywords: ["theme", "toggle", "switch", "liquid", "glass", "normal", "matte", "appearance"]) {
+                AppSettings.shared.islandTheme = AppSettings.shared.islandTheme == .liquidGlass ? .normal : .liquidGlass
+            },
             QuickAction(id: "awake", title: "Toggle Keep Awake", symbol: "cup.and.saucer.fill", keywords: ["caffeine", "awake", "amphetamine", "sleep"]) { [weak self] in self?.caffeine.toggle() },
             QuickAction(id: "wifi", title: "Toggle Wi-Fi", symbol: "wifi", keywords: ["wifi", "wireless", "network"]) {
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -1285,6 +1319,14 @@ final class IslandState: ObservableObject {
             QuickAction(id: "volume.mute", title: "Toggle Mute Volume", symbol: "speaker.slash.fill", keywords: ["volume", "mute", "unmute", "sound", "audio"]) { [weak self] in self?.volume.toggleMute(showHUD: true) },
             QuickAction(id: "volume.up", title: "Volume Up", symbol: "speaker.wave.3.fill", keywords: ["volume", "louder", "up", "sound", "audio"]) { [weak self] in self?.volume.step(up: true) },
             QuickAction(id: "volume.down", title: "Volume Down", symbol: "speaker.wave.1.fill", keywords: ["volume", "quieter", "down", "sound", "audio"]) { [weak self] in self?.volume.step(up: false) },
+            QuickAction(id: "music.subtitles", title: "Toggle Lyrics & Video Subtitles (L)", symbol: "captions.bubble.fill", keywords: ["lyrics", "subtitle", "subtitles", "captions", "music", "video", "song", "lrc", "l"]) { [weak self] in
+                guard let self else { return }
+                if self.isShadeOpen && self.shadeTab == .music && self.musicSubtitlesOpen {
+                    self.musicSubtitlesOpen = false
+                } else {
+                    self.openMusicSubtitles()
+                }
+            },
             QuickAction(id: "hello.show", title: "Show \"hello\" Greeting", symbol: "hand.wave.fill", keywords: ["hello", "welcome", "greeting", "ios", "startup", "boot"]) { [weak self] in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self?.showHelloGreeting(force: true) }
             },

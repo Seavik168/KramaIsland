@@ -217,9 +217,14 @@ struct MediaCard: View {
                 .help("Open \(media.platformCaption)")
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(media.title.isEmpty ? media.platformName : media.title)
-                        .font(UI.title(13.5))
-                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        Text(media.title.isEmpty ? media.platformName : media.title)
+                            .font(UI.title(13.5))
+                            .lineLimit(1)
+                        SubtitleBadgeButton(active: false, compact: true) {
+                            IslandState.shared?.openMusicSubtitles()
+                        }
+                    }
                     Text(media.subtitle.isEmpty ? media.platformCaption : media.subtitle)
                         .font(UI.body(11.5))
                         .foregroundStyle(UI.secondaryText)
@@ -355,11 +360,16 @@ struct ShadeMediaCard: View {
                 .help("Open \(media.platformCaption)")
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(media.title.isEmpty ? media.platformName : media.title)
-                        .font(UI.title(11))
-                        .foregroundStyle(UI.primaryText)
-                        .lineLimit(1)
-                        .help(media.title.isEmpty ? media.platformName : media.title)
+                    HStack(spacing: 4) {
+                        Text(media.title.isEmpty ? media.platformName : media.title)
+                            .font(UI.title(11))
+                            .foregroundStyle(UI.primaryText)
+                            .lineLimit(1)
+                            .help(media.title.isEmpty ? media.platformName : media.title)
+                        SubtitleBadgeButton(active: false, compact: true) {
+                            IslandState.shared?.openMusicSubtitles()
+                        }
+                    }
                     Text(media.subtitle.isEmpty ? media.platformCaption : media.subtitle)
                         .font(UI.body(9.5))
                         .foregroundStyle(UI.secondaryText)

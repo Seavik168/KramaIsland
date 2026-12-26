@@ -15,6 +15,7 @@ struct AgentDay {
 
 struct AgentActivity: View {
     @ObservedObject var feed: AgentFeed
+    @Environment(\.islandTheme) private var islandTheme
     @State private var showCompleted = false
     @Namespace private var sessionMotion
 
@@ -30,7 +31,7 @@ struct AgentActivity: View {
         VStack(alignment: .leading, spacing: 9) {
             AgentWeekChart(usage: feed.usage)
 
-            // Frosted Liquid Glass session filter pill
+            // Adaptive session filter pill
             HStack(spacing: 2) {
                 sessionTabButton(title: "Running", count: runningCount, selected: !showCompleted) {
                     showCompleted = false
@@ -40,8 +41,8 @@ struct AgentActivity: View {
                 }
             }
             .padding(2.5)
-            .background(UI.insetSurfaceFill, in: Capsule())
-            .overlay(Capsule().strokeBorder(UI.insetSurfaceEdge, lineWidth: 0.65))
+            .background(UI.insetSurfaceFill(theme: islandTheme), in: Capsule())
+            .overlay(Capsule().strokeBorder(UI.insetSurfaceEdge(theme: islandTheme), lineWidth: 0.65))
 
             if sessions.isEmpty {
                 HStack(spacing: 8) {

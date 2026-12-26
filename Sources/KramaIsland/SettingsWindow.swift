@@ -108,7 +108,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .general: return "Island sizing, startup shortcuts, dock navigation, window tiling, and appearance."
+        case .general: return "Island sizing, Liquid Glass or Normal theme, startup shortcuts, dock navigation, and tiling."
         case .notifications: return "Live banner mirroring, native banner takeover, iPhone Mirroring alerts, OTP copy, and muted apps."
         case .modules: return "Volume & battery alerts, media spectrum, Shelf Pocket, Focus Timer, and Terminal."
         case .agents: return "Automatic hook connection and activity display for Codex, Claude Code, and Gemini CLI."
@@ -154,7 +154,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var searchKeywords: [String] {
         switch self {
         case .general:
-            return ["size", "width", "height", "startup", "login", "hello", "shortcut", "hotkey", "launcher", "dock", "swipe", "hover", "widgets", "tiling", "snap", "grid", "gap", "accent", "glass", "translucent", "christmas", "haptics", "sound"]
+            return ["size", "width", "height", "theme", "liquid", "normal", "matte", "black", "appearance", "startup", "login", "hello", "shortcut", "hotkey", "launcher", "dock", "swipe", "hover", "widgets", "tiling", "snap", "grid", "gap", "accent", "glass", "translucent", "christmas", "haptics", "sound"]
         case .notifications:
             return ["notification", "notifications", "inbox", "banner", "otp", "2fa", "iphone", "mirroring", "continuity", "mute", "muted", "chime", "unread", "history", "preview", "replace"]
         case .modules:
@@ -490,10 +490,10 @@ struct SettingsView: View {
     private var generalPane: some View {
         VStack(alignment: .leading, spacing: 18) {
             islandSizeStudioCard
+            appearanceAndFeelSection
             startupAndShortcutSection
             navigationAndHomeSection
             windowTilingSection
-            appearanceAndFeelSection
         }
     }
 
@@ -736,13 +736,21 @@ struct SettingsView: View {
     }
 
     private var appearanceAndFeelSection: some View {
-        SettingSection("Appearance & Feedback") {
-            SettingToggleRow(
-                symbol: "rectangle.on.rectangle.angled", tint: .blue,
-                title: "Smoked Liquid Glass surface",
-                subtitle: "Blend the open island with desktop vibrancy (honors Reduce Transparency)",
-                isOn: $settings.translucentShade
-            )
+        SettingSection("Appearance & Theme") {
+            IslandThemePickerRow(selection: Binding(
+                get: { settings.islandTheme },
+                set: { newTheme in
+                    guard settings.islandTheme != newTheme else { return }
+                    Feedback.tap()
+                    if Motion.reduce {
+                        settings.islandTheme = newTheme
+                    } else {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            settings.islandTheme = newTheme
+                        }
+                    }
+                }
+            ))
             SettingDivider()
             SettingToggleRow(
                 symbol: "shadow", tint: .secondary,
@@ -2559,6 +2567,307 @@ private struct LiveBatteryStatusRow: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
+    }
+}
+
+private struct IslandThemePickerRow: View {
+    @Binding var selection: IslandTheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: "paintpalette.fill")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Color.blue)
+                    .frame(width: 24, height: 24)
+                    .background(Color.blue.opacity(0.13), in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text("Island Theme")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text("Choose clear refractive Liquid Glass or a true-black matte Normal finish")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Text(selection.title)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+            }
+
+            HStack(spacing: 12) {
+                ForEach(IslandTheme.allCases) { theme in
+                    IslandThemeOptionCard(
+                        theme: theme,
+                        isSelected: selection == theme
+                    ) {
+                        selection = theme
+                    }
+                }
+            }
+
+            if reduceTransparency && selection == .liquidGlass {
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text("macOS Reduce Transparency is on — Liquid Glass uses an opaque smoked obsidian fallback.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+}
+
+private struct IslandThemeOptionCard: View {
+    let theme: IslandTheme
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    private var isGlass: Bool { theme == .liquidGlass }
+
+    var body: some View {
+        let cardShape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                // Miniature macOS desktop & Dynamic Island preview
+                ZStack(alignment: .top) {
+                    // Rich abstract wallpaper so frosted glass vs true-black opacity reads immediately
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color(red: 0.24, green: 0.42, blue: 0.72), location: 0.0),
+                            .init(color: Color(red: 0.34, green: 0.36, blue: 0.66), location: 0.48),
+                            .init(color: Color(red: 0.56, green: 0.44, blue: 0.58), location: 1.0),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    RadialGradient(
+                        colors: [Color(red: 0.45, green: 0.80, blue: 0.96).opacity(0.55), .clear],
+                        center: .topTrailing,
+                        startRadius: 4,
+                        endRadius: 96
+                    )
+                    RadialGradient(
+                        colors: [Color(red: 0.98, green: 0.68, blue: 0.48).opacity(0.45), .clear],
+                        center: .bottomLeading,
+                        startRadius: 2,
+                        endRadius: 88
+                    )
+
+                    // Subtle macOS menu bar indicators at left & right of top bezel
+                    HStack {
+                        HStack(spacing: 4) {
+                            Circle().fill(Color.white.opacity(0.62)).frame(width: 3.5, height: 3.5)
+                            Capsule().fill(Color.white.opacity(0.42)).frame(width: 14, height: 2.5)
+                        }
+                        Spacer()
+                        HStack(spacing: 4) {
+                            Capsule().fill(Color.white.opacity(0.42)).frame(width: 9, height: 2.5)
+                            Capsule().fill(Color.white.opacity(0.56)).frame(width: 13, height: 2.5)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.top, 5)
+
+                    // Miniature Dynamic Island + Floating Dock
+                    VStack(spacing: 4.5) {
+                        ZStack(alignment: .top) {
+                            IslandSurfaceShape(radius: 10, shoulder: 6)
+                                .fill(
+                                    isGlass
+                                        ? AnyShapeStyle(
+                                            LinearGradient(
+                                                stops: [
+                                                    .init(color: Color.black, location: 0.0),
+                                                    .init(color: Color.black.opacity(0.94), location: 0.34),
+                                                    .init(color: Color.black.opacity(0.56), location: 0.62),
+                                                    .init(color: Color.black.opacity(0.14), location: 0.84),
+                                                    .init(color: Color.clear, location: 1.0),
+                                                ],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                        : AnyShapeStyle(Color.black)
+                                )
+                            if isGlass {
+                                IslandSurfaceShape(radius: 10, shoulder: 6)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [.clear, .white.opacity(0.16)],
+                                            startPoint: .center,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                            }
+
+                            // 3 miniature widget cards inside the island
+                            HStack(spacing: 4.5) {
+                                miniWidgetTile(accent: true)
+                                miniWidgetTile(accent: false)
+                                miniWidgetTile(accent: false)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.top, 12)
+                            .padding(.bottom, 7)
+                        }
+                        .frame(width: 176, height: 50)
+                        .overlay(
+                            IslandSurfaceBorderShape(radius: 10, shoulder: 6)
+                                .stroke(
+                                    isGlass
+                                        ? AnyShapeStyle(LinearGradient(
+                                            stops: [
+                                                .init(color: .clear, location: 0.0),
+                                                .init(color: .clear, location: 0.45),
+                                                .init(color: .white.opacity(0.28), location: 0.82),
+                                                .init(color: .white.opacity(0.44), location: 1.0),
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ))
+                                        : AnyShapeStyle(Color.white.opacity(0.18)),
+                                    lineWidth: isGlass ? 0.9 : 0.75
+                                )
+                        )
+                        .shadow(color: .black.opacity(isGlass ? 0.24 : 0.42), radius: 6, y: 3)
+
+                        // Floating miniature dock capsule
+                        HStack(spacing: 5) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.42))
+                                .frame(width: 11, height: 5)
+                            ForEach(0..<4, id: \.self) { _ in
+                                Circle()
+                                    .fill(Color.white.opacity(0.50))
+                                    .frame(width: 4, height: 4)
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 12)
+                        .background {
+                            if isGlass {
+                                Capsule()
+                                    .fill(Color.black.opacity(0.24))
+                                    .overlay(
+                                        Capsule().strokeBorder(
+                                            LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.24)], startPoint: .top, endPoint: .bottom),
+                                            lineWidth: 0.8
+                                        )
+                                    )
+                            } else {
+                                Capsule()
+                                    .fill(Color(white: 0.05))
+                                    .overlay(
+                                        Capsule().strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75)
+                                    )
+                            }
+                        }
+                        .shadow(color: .black.opacity(isGlass ? 0.22 : 0.34), radius: 4, y: 2)
+                    }
+                }
+                .frame(height: 82)
+                .clipped()
+
+                Divider()
+                    .opacity(0.45)
+
+                // Footer label + selection indicator
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(theme.title)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Text(theme.shortCaption)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.45))
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 9)
+                .background {
+                    ZStack {
+                        Color(nsColor: .controlBackgroundColor).opacity(0.58)
+                        if isSelected {
+                            Color.accentColor.opacity(0.09)
+                        }
+                    }
+                }
+            }
+            .clipShape(cardShape)
+            .overlay(
+                cardShape.strokeBorder(
+                    isSelected
+                        ? Color.accentColor
+                        : Color.primary.opacity(hovering ? 0.22 : 0.11),
+                    lineWidth: isSelected ? 1.75 : 0.9
+                )
+            )
+            .shadow(color: isSelected ? Color.accentColor.opacity(0.14) : .black.opacity(hovering ? 0.08 : 0.03), radius: isSelected ? 6 : 3, y: 1.5)
+            .contentShape(cardShape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.14), value: hovering)
+        .accessibilityLabel("\(theme.title) theme")
+        .accessibilityValue(isSelected ? "Selected" : "Not selected")
+    }
+
+    private func miniWidgetTile(accent: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 3) {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(accent ? Color(red: 0.35, green: 0.76, blue: 0.98).opacity(0.85) : Color.white.opacity(0.24))
+                    .frame(width: 9, height: 9)
+                Capsule()
+                    .fill(Color.white.opacity(0.55))
+                    .frame(height: 2.5)
+            }
+            Capsule()
+                .fill(Color.white.opacity(0.24))
+                .frame(height: 2.5)
+            Capsule()
+                .fill(Color.white.opacity(0.16))
+                .frame(width: 24, height: 2.5)
+        }
+        .padding(4.5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background {
+            if isGlass {
+                shape.fill(
+                    LinearGradient(
+                        colors: [.white.opacity(0.18), .white.opacity(0.06)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            } else {
+                shape.fill(Color(white: 0.12))
+            }
+        }
+        .overlay(
+            shape.strokeBorder(
+                isGlass
+                    ? AnyShapeStyle(LinearGradient(colors: [.white.opacity(0.32), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom))
+                    : AnyShapeStyle(Color.white.opacity(0.12)),
+                lineWidth: 0.55
+            )
+        )
     }
 }
 

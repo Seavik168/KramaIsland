@@ -19,18 +19,20 @@ final class RenderReviewTests: XCTestCase {
         defer { defaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
 
         func set(_ width: Int, _ widgets: [HomeWidget] = [.media, .timer, .system, .notes],
-                 seasonal: Bool = false, compact: Bool = true, dock: String = "icons") {
+                 seasonal: Bool = false, compact: Bool = true, dock: String = "icons",
+                 translucent: Bool = true) {
             defaults.setVolatileDomain(["islandWidth": width, "islandHeight": 244, "islandDisplaySizesJSON": "",
                                         "shadeStartTab": "home", "showWidgetsOnHover": true,
                                         "islandShadow": true, "airDropEnabled": true, "openOnHover": true,
                                         "compactDockStyle": dock, "clipboardEnabled": true, "pinnedShortcuts": [],
                                         "hidePlayerInFront": false, "hidePausedPlayer": false,
-                                        "compactDock": compact, "translucentShade": true, "mediaEnabled": true,
+                                        "compactDock": compact, "translucentShade": translucent, "mediaEnabled": true,
                                         "calendarEnabled": true, "timerEnabled": true, "shelfEnabled": true,
                                         "notificationsEnabled": true, "homeFocusMinutes": 10, "homeBreakSelected": false,
                                         "haptics": false, "christmasThemeEnabled": seasonal,
                                         "timerLiveActivityEnabled": false, "downloadLiveActivityEnabled": false,
                                         "homeWidgetOrder": widgets.map(\.rawValue)], forName: UserDefaults.argumentDomain)
+            AppSettings.shared.objectWillChange.send()
         }
         set(1024, HomeWidget.defaults)
         let state = IslandState()
@@ -155,6 +157,15 @@ final class RenderReviewTests: XCTestCase {
         try capture("desk")
         state.openShade(tab: .music)
         try capture("music")
+        state.musicSubtitlesOpen = true
+        state.objectWillChange.send()
+        try capture("music-subtitles")
+        state.musicSubtitlesExpanded = true
+        state.objectWillChange.send()
+        try capture("music-subtitles-expanded")
+        state.musicSubtitlesExpanded = false
+        state.musicSubtitlesOpen = false
+        state.objectWillChange.send()
         state.openShade(tab: .shelf)
         state.shelf.togglePin(try XCTUnwrap(state.shelf.items.first))
         try capture("tray")
@@ -186,7 +197,21 @@ final class RenderReviewTests: XCTestCase {
         XCTAssertEqual(dockWidth, 234, accuracy: 2)
         XCTAssertEqual(noteField(host)?.string, state.notes.selected?.body)
         XCTAssertLessThan(state.renderedSurfaceSize(for: id).height, homeHeight)
+        try capture("theme-liquid-glass")
+        set(920, translucent: false)
+        state.objectWillChange.send()
+        try capture("theme-normal")
+        set(532, translucent: false)
         state.openShade(tab: .controls)
+        state.objectWillChange.send()
+        try capture("theme-normal-controls")
+        set(532, translucent: true)
+        state.openShade(tab: .controls)
+        state.objectWillChange.send()
+        try capture("theme-liquid-glass-controls")
+        set(920, translucent: true)
+        state.openShade(tab: .controls)
+        state.objectWillChange.send()
         try capture("controls-strip")
         XCTAssertGreaterThan(try XCTUnwrap(state.dockWidths[id]), dockWidth)
         state.openShade(tab: .calendar)
@@ -275,6 +300,9 @@ final class RenderReviewTests: XCTestCase {
         let sample = Data(#"{"hook_event_name":"PermissionRequest","tool_input":{"command":"echo sample"},"tool_name":"Bash","cwd":"/tmp"}"#.utf8)
         let review = AgentReview(request: try XCTUnwrap(AgentRequest(provider: .codex, input: sample)))
         try captureCard(AgentReviewCard(review: review).frame(width: 580, height: 168), name: "review-locked")
+        set(532, translucent: false)
+        try captureCard(AgentReviewCard(review: review).frame(width: 580, height: 168), name: "review-locked-normal")
+        set(532, translucent: true)
         XCTAssertFalse(review.unlocked)
         try captureCard(AgentActivity(feed: state.agentFeed).frame(width: 320).padding(10).background(Color.black),
                         name: "session-activity")

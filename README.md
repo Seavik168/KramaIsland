@@ -4,7 +4,7 @@
   <p><strong>A native, 120 fps Dynamic Island for macOS — media, volume, window tiling, notifications, clipboard &amp; launcher in one seamless obsidian surface.</strong></p>
 
   <p>
-    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.30-0A84FF?style=flat-square" alt="Version 1.6.30" /></a>
+    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.31-0A84FF?style=flat-square" alt="Version 1.6.31" /></a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/architecture-Apple%20Silicon-111827?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/Swift-6.2%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.2+" />
@@ -45,7 +45,7 @@ Built from scratch in **Swift, SwiftUI, AppKit, and CoreAudio** with [SwiftTerm]
 Hover to preview Home without taking keyboard focus. Click to keep it open. The dock opens **Home, Music, Calendar, Shelf, Agents and Inbox**. Use **…** at the upper right or right-click the island for Controls, Notes, Tasks, Terminal, settings and widget editing. Escape closes the panel outside the terminal.
 
 - **Home** starts with Now Playing, System Monitor, Focus Timer and Tasks. **Edit Widgets** supports dragging and arrow buttons. Choose from 13 widgets, including Shortcuts, Clipboard, Messages and Camera Mirror. **Reset** restores the default arrangement and keeps your data.
-- **Music** opens a player or website when idle. During playback, scrub the track, switch sources or click the cover to open the player. Hover over the cover on the closed island for track information. Hover over the bars and click to pause or resume. Music also offers audio output, player volume for Music, Spotify and VLC, the next five Apple Music playlist entries and timed lyrics from a local LRC file.
+- **Music** opens a player or website when idle. During playback, scrub the track, switch sources, click the cover to open the player, or click the **`L`** badge beside any song or video title to expand the split **Synced Lyrics & Live Subtitles** view (automatic time-synced LRCLIB lyrics with click-to-seek for music, real-time on-device CoreAudio + Speech Recognition captions for videos, full-sheet expand `⤢`, language picker, and local `.lrc` import). Hover over the cover on the closed island for track information, or hover over the bars and click to pause or resume. Music also offers audio output, player volume for Music, Spotify and VLC, and the next five Apple Music playlist entries.
 - **System Monitor** shows CPU usage and estimated memory use. Click a chart to open Activity Monitor.
 - **Focus Timer** remembers separate Focus and Break durations. Click the time for presets or drag the ruler from 1 to 60 minutes. The speaker toggles the chime. The stopwatch button starts a separate count. Right-click the stopwatch for lap times. Repeat a finished countdown from its alert.
 - **Calendar** pairs the agenda with the selected month on wide panels. Select a day to view its events. Click the month heading to return to today. With Calendar access, use **+** to save a new event to your default calendar.
@@ -55,7 +55,7 @@ Hover to preview Home without taking keyboard focus. Click to keep it open. The 
 - **Terminal** opens with ⌘9. Click **Start** for a local zsh session that stays available when you switch tabs.
 - **Inbox** can hand a draft to Messages. Choose recipients and send from the macOS composer.
 
-In **Settings ▸ General**, choose the opening tab, hover timing, glass appearance, dock labels or full dock. Optional global ⌃⌘0–9 shortcuts use the existing keyboard permission. With **Swipe gestures** on, swipe horizontally on the dock to switch tabs, on the closed player to change tracks or on a notification to dismiss it. The **Strip** size fits the default widgets in a single row on wide screens. **Compact** uses two rows.
+In **Settings ▸ General**, choose the **Island Theme** (**Liquid Glass** with native clear refractive glass or **Normal** true-black matte finish), opening tab, hover timing, dock labels or full dock. Optional global ⌃⌘0–9 shortcuts use the existing keyboard permission. With **Swipe gestures** on, swipe horizontally on the dock to switch tabs, on the closed player to change tracks or on a notification to dismiss it. The **Strip** size fits the default widgets in a single row on wide screens. **Compact** uses two rows.
 
 [Workspace review and test instructions](architecture/workspace-review.md) · [Earlier Home review](architecture/home-audit.md)
 
@@ -132,20 +132,20 @@ swift run
 For native Live Activities, build the app bundle with Xcode 27.3 or later. A bare `swift run` uses the in-app timer. The host still targets macOS 13, and only the WidgetKit extension requires macOS 27.3.
 
 ```bash
-scripts/make-dmg.sh 1.6.30 --app-only   # prints the signed app path under .build
+scripts/make-dmg.sh 1.6.31 --app-only   # prints the signed app path under .build
 ```
 
 To build a signed `.app` bundle and distributable `.dmg`:
 
 ```bash
 scripts/signing-identity.sh   # one-time setup: creates stable "KramaIsland Developer" cert
-scripts/make-dmg.sh 1.6.30    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
+scripts/make-dmg.sh 1.6.31    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
 ```
 
 To publish a new release so every user automatically receives an update alert:
 
 ```bash
-scripts/release.sh 1.6.30      # builds, signs, pushes, and publishes GitHub Release with DMG
+scripts/release.sh 1.6.31      # builds, signs, pushes, and publishes GitHub Release with DMG
 ```
 
 For a new version, use a Git signing key registered with the publishing account on GitHub. After merging each repository’s release commit, run the app repository’s `scripts/sign-release-tag.sh vX.Y.Z <merge-commit>` from that checkout. The helper accepts a tag once GitHub verifies its signature and target. Use `gh release create --verify-tag` when publishing manually.

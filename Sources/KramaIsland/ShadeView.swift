@@ -116,7 +116,13 @@ struct ShadeContent: View {
                             HomeGrid(state: state, widgets: widgets, preview: preview, columns: columns, now: now)
                         }
                     case .music:
-                        MusicWorkspace(media: state.media, controller: state.mediaController)
+                        MusicWorkspace(
+                            media: state.media,
+                            controller: state.mediaController,
+                            subtitles: state.subtitles,
+                            showSubtitles: $state.musicSubtitlesOpen,
+                            expandedSubtitles: $state.musicSubtitlesExpanded
+                        )
                     case .terminal:
                         TerminalWorkspace(height: scrollH)
                     case .agents:
@@ -289,9 +295,9 @@ struct ShadeContent: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .frame(width: UI.headerButtonSize, height: UI.headerButtonSize)
-        .background(UI.glassControlGradient(hovering: false), in: Circle())
-        .overlay(Circle().strokeBorder(UI.controlEdge, lineWidth: 0.65))
-        .help("Power: Lock Screen, Sleep, or Privacy Shield")
+        .background(UI.glassControlGradient(hovering: false, theme: settings.islandTheme), in: Circle())
+        .overlay(Circle().strokeBorder(UI.controlEdge(theme: settings.islandTheme), lineWidth: 0.65))
+        .help("Power: Lock Screen or Sleep Mac")
         .accessibilityLabel("Power options")
     }
 
@@ -302,6 +308,22 @@ struct ShadeContent: View {
                     .keyboardShortcut(KeyEquivalent(tab.shortcut), modifiers: .command)
             }
             Divider()
+            Menu {
+                ForEach(IslandTheme.allCases) { theme in
+                    Button {
+                        Feedback.tap()
+                        settings.islandTheme = theme
+                    } label: {
+                        if settings.islandTheme == theme {
+                            Label(theme.title, systemImage: "checkmark")
+                        } else {
+                            Text(theme.title)
+                        }
+                    }
+                }
+            } label: {
+                Label("Theme (\(settings.islandTheme.title))", systemImage: "paintpalette")
+            }
             Button("Edit Widgets…") { state.editWidgets(on: state.activeDisplayID) }
             Button("Search…") { state.openLauncherFromShade() }
             Button("Settings…") { SettingsWindowController.shared.show() }
@@ -343,13 +365,12 @@ struct ShadeContent: View {
         }
         .padding(.horizontal, 3)
         .frame(height: state.layout(for: state.activeDisplayID).dockBarHeight)
-        .clipShape(Capsule())
         .background {
-            if settings.translucentShade {
-                Capsule().fill(.clear).liquidGlassCapsule(tint: UI.glassObsidianMid.opacity(0.66), interactive: true)
+            if settings.islandTheme == .liquidGlass {
+                Capsule().fill(.clear).liquidGlassCapsule(tint: UI.glassObsidianMid.opacity(0.24), interactive: true)
             } else {
-                RoundedRectangle(cornerRadius: 16).fill(.black)
-                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
+                Capsule().fill(UI.normalDockSurface)
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.8))
             }
         }
         .background {
@@ -359,7 +380,18 @@ struct ShadeContent: View {
                     .onChange(of: proxy.size.width) { state.dockWidths[state.activeDisplayID] = $0 }
             }
         }
-        .shadow(color: .black.opacity(0.36), radius: 8, y: 3)
+        .background {
+            if settings.islandTheme == .liquidGlass {
+                Capsule()
+                    .fill(Color.black)
+                    .shadow(color: .black.opacity(0.36), radius: 9, y: 3)
+                    .clipShape(InverseCapsuleShadowMask(), style: FillStyle(eoFill: true))
+            } else {
+                Capsule()
+                    .fill(Color.black)
+                    .shadow(color: .black.opacity(0.40), radius: 8, y: 3)
+            }
+        }
         .fixedSize()
         .animation(reduceMotion || Motion.reduce ? nil : Motion.spring, value: effectiveTab)
     }
@@ -389,12 +421,16 @@ struct ShadeContent: View {
             .foregroundStyle(selected ? UI.primaryText : UI.secondaryText)
             .background {
                 if selected {
-                    Capsule().fill(.white.opacity(0.20))
+                    Capsule().fill(.white.opacity(settings.islandTheme == .liquidGlass ? 0.20 : 0.17))
                         .matchedGeometryEffect(id: "tab", in: navigationMotion)
                 }
                 if hoveredTab == tab {
-                    Capsule().fill(UI.info.opacity(0.14))
-                        .shadow(color: UI.info.opacity(0.55), radius: 7)
+                    if settings.islandTheme == .liquidGlass {
+                        Capsule().fill(UI.info.opacity(0.14))
+                            .shadow(color: UI.info.opacity(0.55), radius: 7)
+                    } else {
+                        Capsule().fill(Color.white.opacity(0.09))
+                    }
                 }
             }
             .overlay(alignment: .topTrailing) {

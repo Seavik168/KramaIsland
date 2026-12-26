@@ -141,11 +141,15 @@ final class AgentReview: ObservableObject {
 
 struct AgentReviewCard: View {
     @ObservedObject var review: AgentReview
+    @ObservedObject private var settings = AppSettings.shared
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var confirming = false
     @State private var copiedCommand = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let isGlass = settings.islandTheme == .liquidGlass
+        let translucent = isGlass && !reduceTransparency
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 IconBadge(symbol: "hand.raised.fill", tint: UI.semanticWarning, size: 30)
@@ -227,29 +231,62 @@ struct AgentReviewCard: View {
         }
         .padding(16)
         .foregroundStyle(UI.primaryText)
+        .environment(\.islandTheme, settings.islandTheme)
         .background {
             ZStack {
-                IslandGlassBackdrop(material: .hudWindow)
-                LinearGradient(
-                    stops: [
-                        .init(color: UI.glassObsidianTop.opacity(0.84), location: 0.0),
-                        .init(color: UI.glassObsidianMid.opacity(0.76), location: 0.55),
-                        .init(color: UI.glassObsidianBottom.opacity(0.70), location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                RadialGradient(
-                    colors: [UI.semanticWarning.opacity(0.11), .clear],
-                    center: .topLeading,
-                    startRadius: 0,
-                    endRadius: 220
-                )
+                if isGlass {
+                    if translucent {
+                        if #available(macOS 26.0, *) {
+                            IslandGlassBackdrop(
+                                material: .popover,
+                                cornerRadius: 22,
+                                tintColor: UI.liquidGlassCardTint
+                            )
+                        } else {
+                            IslandGlassBackdrop(
+                                material: .popover,
+                                cornerRadius: 22,
+                                tintColor: UI.liquidGlassCardTint
+                            )
+                            .clipShape(shape)
+                        }
+                        shape.fill(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.black.opacity(0.76), location: 0.0),
+                                    .init(color: Color.black.opacity(0.46), location: 0.45),
+                                    .init(color: Color.black.opacity(0.14), location: 0.85),
+                                    .init(color: Color.clear, location: 1.0),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    } else {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [UI.glassObsidianTop.opacity(0.96), UI.glassObsidianBottom.opacity(0.98)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    }
+                    shape.fill(
+                        RadialGradient(
+                            colors: [UI.semanticWarning.opacity(0.13), .clear],
+                            center: .topLeading,
+                            startRadius: 0,
+                            endRadius: 220
+                        )
+                    )
+                } else {
+                    shape.fill(Color(white: 0.065))
+                    shape.fill(UI.semanticWarning.opacity(0.05))
+                }
             }
-            .clipShape(shape)
         }
-        .overlay(shape.strokeBorder(UI.glassRim, lineWidth: 0.85))
-        .shadow(color: .black.opacity(0.45), radius: 22, y: 10)
+        .overlay(shape.strokeBorder(UI.glassRim(theme: settings.islandTheme), lineWidth: isGlass ? 1.0 : 0.8))
+        .shadow(color: .black.opacity(isGlass ? 0.34 : 0.45), radius: isGlass ? 22 : 18, y: 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
