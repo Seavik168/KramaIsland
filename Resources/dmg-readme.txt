@@ -34,4 +34,4 @@ KramaIsland - first launch
    what's new, and Update Now installs it in place (same signature, so your
    permissions carry over, and no Gatekeeper dialog).
 
-Source, issues and releases: https://github.com/Seavik2142/KramaIsland
+Source, issues and releases: https://github.com/Seavik168/KramaIsland

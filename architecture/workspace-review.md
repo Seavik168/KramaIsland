@@ -1,19 +1,23 @@
 # KramaIsland workspace review
 
-The initial review used NotchNook Pro 3.0.5 on a 1512-point display. The follow-up used those observations, the bundled release notes and the [publisher’s feature overview](https://getnotchnook.com/). Inspection covered its Home, Music, Calendar, Tray and Agents views, including the opening transition and settled states. KramaIsland uses native SwiftUI, AppKit, the existing KramaIsland services, SF Symbols and local application icons. The spring, blur and hover timings were chosen by visual comparison.
+The initial review used NotchNook Pro 3.0.5 on a 1512-point display. The follow-up used those observations, the bundled release notes and the [publisher’s feature overview](https://getnotchnook.com/). Inspection covered its Home, Music, Calendar, Tray and Agents views, including the opening transition and settled states. KramaIsland uses native SwiftUI, AppKit, the existing KramaIsland services, SF Symbols and local application icons. Spring and hover timings were chosen by visual comparison.
 
 ## Interaction coverage
 
 | Surface | KramaIsland behavior |
 | --- | --- |
 | Closed player | The cover reveals the song and artist. Long text scrolls after a pause. The level bars reveal playback control. A horizontal trackpad swipe skips tracks. |
-| Home | The default 1024-point strip has a 125-point widget row and a separate 196 × 32 point dock. Existing widget orders and customized display sizes take precedence. |
-| Navigation | A sliding highlight follows the selection. Each primary workspace has its own width limit. Disabled Music and Calendar modules leave the dock. The ellipsis and context menu provide access to other workspaces. |
-| Motion | The panel springs to its new size while content fades into focus. System Reduce Motion removes the blur, scale and icon magnification. The default visualizer uses animated bars. An optional live meter is available under Modules. |
+| Home | The default 1024-point strip has a 125-point widget row and a separate six-icon dock measuring about 234 × 32 points. Existing widget orders and customized display sizes take precedence. |
+| Navigation | A sliding highlight follows the selection. Each primary workspace has its own width limit. Disabled Music, Calendar and Inbox modules leave the dock. The ellipsis and context menu provide access to other workspaces. |
+| Motion | The panel expands outward first and closes vertically first. Home keeps its grid when a hover preview becomes a click. The dock follows the lower edge of the panel. Reduce Motion uses short fades without spring overshoot, content drift or icon magnification. The default visualizer uses animated bars. An optional live meter is available under Modules. |
 | Calendar | The agenda and month appear side by side at 510 points and wider. Narrow layouts open to a week. EventKit permissions and meeting links use the existing calendar integration. |
 | Files | The Shelf holds up to 12 temporary items plus explicit pins. Only pinned file URLs persist in local preferences. A moved or unavailable file can be relinked. Cached image files may expire. |
-| Private content | Agents and Terminal use the same access gate as Tasks and Notes. Clipboard previews still use the existing privacy gate. As before, filenames on the Shelf and calendar events can be visible when private content is locked. |
+| Previews | The notification preview setting hides message bodies. Files, clipboard items and calendar entries can still be visible in the island. |
 | Additional controls | Hover can be disabled independently of clicks and file drops. The full dock and translucent material remain selectable. |
+
+### Interrupting an animation
+
+A click takes over from a pending hover. A file drag moves the drop zones to the new display, even when the previous display delivers its exit event late. Once you close the island, clicks beside and below the compact island go to the underlying app while the previous workspace fades. You can interrupt the transition by opening a workspace again.
 
 ## Using the new tools
 
@@ -27,7 +31,7 @@ The initial review used NotchNook Pro 3.0.5 on a 1512-point display. The follow-
 
 In General, select Icons, Names or Hidden for the compact dock. Names fall back to icons on narrow panels. The ellipsis remains available. Global workspace keys add Control to the shortcuts above and require the existing key interception permission. Brightness key handling also needs that permission and a display that supports brightness control. Both options start off. In Modules, **Compact indicators** keeps the volume and brightness icon, bar and value visible while hiding the caption. Fixed-volume outputs still show the device control guidance.
 
-**Music.** The output picker uses Core Audio. The mixer slider controls the active Music, Spotify or VLC application through Automation. Apple Music shows up to five following tracks in playlist order. Shuffle and manually queued songs can change the actual order. The lyrics button accepts a timed UTF-8 LRC file up to 1 MB. The current line follows playback, and clicking a line seeks to its timestamp. Lyrics stay in memory until removed or the app quits.
+**Music.** The output picker uses Core Audio. The mixer slider controls the active Music, Spotify or VLC application through Automation. Apple Music shows up to five following tracks in playlist order. Shuffle and manually queued songs can change the actual order. Click **L** to open the lyrics or subtitles view. The player also accepts a timed UTF-8 LRC file up to 1 MB. The current line follows playback, and clicking a line seeks to its timestamp. Lyrics stay in memory until removed or the app quits.
 
 ![Music controls](../docs/assets/workspace-music.png)
 
@@ -73,8 +77,14 @@ scripts/make-dmg.sh --app-only
 git diff --check
 ```
 
-The render test hosts the production SwiftUI hierarchy in an offscreen AppKit window on a light backdrop. It uses isolated demo stores and checks live editor routing, locked states, compact media hovers and panel measurements. Tests also exercise a local zsh process without login configuration, real file exports, duplicate names, calendar boundaries, permission response serialization, session counters, audio band separation, timed lyrics and voice matching. These checks do not measure physical trackpad feel or display frame pacing.
+To record a silent seven-second MP4 of the actual SwiftUI transitions, run the opt-in motion review. The test renders sample data in its own offscreen AppKit window. It does not record the desktop or audio.
+
+```sh
+KRAMAISLAND_DEMO=1 ISLAND_REVIEW_MOVIE=1 ISLAND_REVIEW_PATH="$PWD/.build/motion-preview" swift test --filter MotionTests
+```
+
+The motion tests measure the gap between the panel and dock on a light backdrop, exercise rapid pointer changes across two simulated displays and verify click-through after closing. The other render tests check live editor routing, compact media hovers and panel measurements. Tests also exercise a local zsh process without login configuration, real file exports, duplicate names, calendar boundaries, permission response serialization, session counters, audio band separation, timed lyrics and voice matching. These checks do not measure physical trackpad feel or display frame pacing.
 
 ## Differences from the reference
 
-Current differences include online lyrics and streaming video downloads, arbitrary app audio mixing, provider account quotas, token costs, direct agent replies, additional providers, third-party pipeline installation, full message history and inline sending, macOS Lock Screen integration, and the reference app’s sounds and artwork. KramaIsland keeps its own styling and motion. Live microphone, system audio, hardware keys, external players, real agent prompts and account-backed actions require separate device checks.
+Current differences include streaming video downloads, arbitrary app audio mixing, provider account quotas, token costs, direct agent replies, additional providers, third-party pipeline installation, full message history and inline sending, macOS Lock Screen integration, and the reference app’s sounds and artwork. KramaIsland keeps its own styling and motion. Live microphone, system audio, hardware keys, external players, real agent prompts and account-backed actions require separate device checks.

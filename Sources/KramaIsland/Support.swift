@@ -456,8 +456,88 @@ extension Color {
 
 enum Motion {
     static var reduce: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    static var spring: Animation { reduce ? .easeInOut(duration: 0.14) : .spring(response: 0.28, dampingFraction: 0.85) }
-    static var quick: Animation { reduce ? .easeInOut(duration: 0.09) : .spring(response: 0.19, dampingFraction: 0.88) }
+
+    // Reduced-motion opacity timings (no overshoot, no scale, minimal spatial movement).
+    static let reducedOpacity: Animation = .easeInOut(duration: 0.14)
+    static let reducedQuick: Animation = .easeInOut(duration: 0.10)
+
+    // MARK: - Coordinated Dynamic Island Springs
+    // Expansion: immediate reaction, subtle controlled elastic overshoot, smooth single-gesture settle.
+    static var islandExpand: Animation {
+        reduce ? reducedOpacity : .spring(response: 0.38, dampingFraction: 0.84, blendDuration: 0.12)
+    }
+    // Subtle horizontal lead during expansion so the surface breathes outward before dropping down.
+    static var islandExpandHorizontal: Animation {
+        reduce ? reducedOpacity : .spring(response: 0.34, dampingFraction: 0.83, blendDuration: 0.12)
+    }
+
+    // Collapse: slightly faster and more restrained than expansion, zero visible rebound.
+    static var islandCollapse: Animation {
+        reduce ? reducedQuick : .spring(response: 0.32, dampingFraction: 0.89, blendDuration: 0.10)
+    }
+    // Subtle vertical lead during collapse so the bottom edge tucks cleanly upward as width narrows.
+    static var islandCollapseVertical: Animation {
+        reduce ? reducedQuick : .spring(response: 0.30, dampingFraction: 0.89, blendDuration: 0.10)
+    }
+
+    // Compact resizing (collapsed <-> compact, media ear hover, subtle compact adjustments).
+    static var compactResize: Animation {
+        reduce ? reducedQuick : .spring(response: 0.29, dampingFraction: 0.87, blendDuration: 0.08)
+    }
+
+    // Transient live activities, volume HUD, notification banners, startup greeting, and alerts.
+    static var liveActivity: Animation {
+        reduce ? reducedOpacity : .spring(response: 0.34, dampingFraction: 0.86, blendDuration: 0.10)
+    }
+
+    // Workspace tab switches, dynamic content height changes, and open-state width morphs.
+    static var workspaceSwitch: Animation {
+        reduce ? reducedOpacity : .spring(response: 0.34, dampingFraction: 0.87, blendDuration: 0.10)
+    }
+
+    // Internal content appearance & retreat choreography.
+    static var contentReveal: Animation {
+        reduce ? reducedOpacity : .spring(response: 0.33, dampingFraction: 0.90, blendDuration: 0.08)
+    }
+    static var contentRetreat: Animation {
+        reduce ? reducedQuick : .easeOut(duration: 0.11)
+    }
+
+    // Shared secondary UI presets (cards, toggles, micro-feedback).
+    static var spring: Animation {
+        reduce ? reducedOpacity : .spring(response: 0.32, dampingFraction: 0.87, blendDuration: 0.08)
+    }
+    static var quick: Animation {
+        reduce ? reducedQuick : .spring(response: 0.21, dampingFraction: 0.90, blendDuration: 0.05)
+    }
+
+    /// Primary surface spring (height, corner radius, top shoulders, shadow, glass dissolve).
+    static func surfaceAnimation(for kind: IslandTransitionKind, reduceMotion: Bool = Motion.reduce) -> Animation {
+        if reduceMotion || reduce {
+            return kind == .collapse || kind == .compactResize ? reducedQuick : reducedOpacity
+        }
+        switch kind {
+        case .expand: return islandExpand
+        case .collapse: return islandCollapseVertical
+        case .compactResize: return compactResize
+        case .liveActivity: return liveActivity
+        case .workspaceSwitch: return workspaceSwitch
+        }
+    }
+
+    /// Coupled horizontal-axis spring giving expansion a subtle outward lead and collapse a gentle follow.
+    static func horizontalAnimation(for kind: IslandTransitionKind, reduceMotion: Bool = Motion.reduce) -> Animation {
+        if reduceMotion || reduce {
+            return kind == .collapse || kind == .compactResize ? reducedQuick : reducedOpacity
+        }
+        switch kind {
+        case .expand: return islandExpandHorizontal
+        case .collapse: return .spring(response: 0.33, dampingFraction: 0.89, blendDuration: 0.10)
+        case .compactResize: return compactResize
+        case .liveActivity: return .spring(response: 0.32, dampingFraction: 0.85, blendDuration: 0.10)
+        case .workspaceSwitch: return workspaceSwitch
+        }
+    }
 }
 
 enum Feedback {

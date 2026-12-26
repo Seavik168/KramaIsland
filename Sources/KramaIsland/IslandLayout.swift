@@ -14,6 +14,66 @@ enum IslandMode: Equatable {
     case smartTiling // dragging a window onto the island: interactive layout picker & multi-window session
     case shade       // click: iOS/Android-style media + notification shade
     case launcher    // hotkey: Spotlight-style search
+
+    /// Relative physical expansion tier used to select directional spring physics.
+    var expansionRank: Int {
+        switch self {
+        case .collapsed: return 0
+        case .compact: return 1
+        case .activity, .volume, .hello: return 2
+        case .banner, .securityAlert: return 3
+        case .expanded: return 4
+        case .smartTiling, .launcher, .shade: return 5
+        }
+    }
+}
+
+/// Stable content branch identity inside `IslandSurfaceLayout`.
+/// Hover-expanded widget preview and click-open Shade share `.workspace` so promoting hover to
+/// Shade keeps the exact same SwiftUI subtree without flickering or re-animating content.
+enum IslandBranchID: Equatable {
+    case collapsed
+    case compact
+    case hello
+    case volume
+    case activity
+    case securityAlert
+    case banner
+    case hoverCard
+    case smartTiling
+    case workspace
+    case launcher
+}
+
+/// Directional motion class computed between two consecutive `IslandLayout` snapshots.
+enum IslandTransitionKind: Equatable {
+    case expand
+    case collapse
+    case compactResize
+    case liveActivity
+    case workspaceSwitch
+
+    static func classify(from previous: IslandLayout?, to next: IslandLayout) -> IslandTransitionKind {
+        guard let previous else {
+            return next.effectiveExpansionRank <= 1 ? .compactResize : .expand
+        }
+        let prevRank = previous.effectiveExpansionRank
+        let nextRank = next.effectiveExpansionRank
+
+        if prevRank <= 1 && nextRank <= 1 {
+            return .compactResize
+        }
+        if nextRank > prevRank {
+            return nextRank <= 3 ? .liveActivity : .expand
+        }
+        if nextRank < prevRank {
+            return .collapse
+        }
+        if next.mode == .shade || next.mode == .expanded || next.mode == .launcher || next.mode == .smartTiling {
+            return .workspaceSwitch
+        }
+        return .liveActivity
+    }
 }
 
 /// Pure description of the island's shape, shared by the SwiftUI view and the NSPanel.
@@ -65,6 +125,29 @@ struct IslandLayout: Equatable {
 
     var isBanner: Bool { mode == .banner }
     var isOpen: Bool { mode == .shade || mode == .launcher }
+
+    /// Effective physical expansion tier accounting for full-width widget previews on hover.
+    var effectiveExpansionRank: Int {
+        if mode == .expanded && previewWidgets { return 5 }
+        return mode.expansionRank
+    }
+
+    /// Stable branch key shared between `.expanded` widget previews and `.shade`.
+    var branchID: IslandBranchID {
+        switch mode {
+        case .collapsed: return .collapsed
+        case .compact: return .compact
+        case .hello: return .hello
+        case .volume: return .volume
+        case .activity: return .activity
+        case .securityAlert: return .securityAlert
+        case .banner: return .banner
+        case .expanded: return previewWidgets ? .workspace : .hoverCard
+        case .smartTiling: return .smartTiling
+        case .shade: return .workspace
+        case .launcher: return .launcher
+        }
+    }
 
     /// Resting/compact vertical height of the Dynamic Island bar.
     func compactHeight(_ geo: NotchGeometry) -> CGFloat {

@@ -32,8 +32,7 @@ final class IslandState: ObservableObject {
         didSet {
             if oldValue && !isShadeOpen {
                 showMirror = false
-                editingWidgets = false
-                shadeTab = settings.openingTab
+                subtitles.deactivate()
             }
             refreshLayout()
         }
@@ -92,6 +91,7 @@ final class IslandState: ObservableObject {
             if oldValue == .controls && shadeTab != .controls { showMirror = false }
             if oldValue == .music && shadeTab != .music { subtitles.deactivate() }
             if shadeTab != .home { editingWidgets = false }
+            if oldValue != shadeTab { refreshLayout() }
         }
     }
     @Published var editingWidgets = false
@@ -124,6 +124,33 @@ final class IslandState: ObservableObject {
     var renderedSurfaceSizes: [CGDirectDisplayID: CGSize] = [:]
     var dockWidths: [CGDirectDisplayID: CGFloat] = [:]
     var onSurfaceSizeChanged: ((CGDirectDisplayID) -> Void)?
+    private var observedLayoutsByDisplay: [CGDirectDisplayID: IslandLayout] = [:]
+    private var transitionKindsByDisplay: [CGDirectDisplayID: IslandTransitionKind] = [:]
+
+    /// Idempotently classifies the directional motion transition for a display on the exact frame
+    /// its `IslandLayout` changes, without triggering extra SwiftUI re-renders.
+    func transitionKind(for displayID: CGDirectDisplayID, layout current: IslandLayout) -> IslandTransitionKind {
+        let previous = observedLayoutsByDisplay[displayID]
+        if previous != current {
+            let kind = IslandTransitionKind.classify(from: previous, to: current)
+            observedLayoutsByDisplay[displayID] = current
+            transitionKindsByDisplay[displayID] = kind
+            return kind
+        }
+        return transitionKindsByDisplay[displayID] ?? .workspaceSwitch
+    }
+
+    func removePanelState(for id: CGDirectDisplayID) {
+        renderedSurfaceSizes[id] = nil
+        dockWidths[id] = nil
+        observedLayoutsByDisplay[id] = nil
+        transitionKindsByDisplay[id] = nil
+        guard activeDisplayID == id else { return }
+        cancelPendingHover()
+        setMediaHover(nil)
+        if isDragTargeted { isDragTargeted = false }
+        if isExpanded { isExpanded = false }
+    }
 
     func geometry(for displayID: CGDirectDisplayID) -> NotchGeometry {
         if let cached = geometries[displayID] { return cached }
@@ -211,7 +238,7 @@ final class IslandState: ObservableObject {
     let subtitles = MediaSubtitleEngine()
     let volume = VolumeController.shared
     let notificationWatcher = NotificationWatcher()
-    let activities = ActivityCenter.shared
+    let activities: ActivityCenter
     let timer = TimerEngine()
     let timerLiveActivity = TimerLiveActivity.make()
     let downloadLiveActivity = DownloadLiveActivity.make()
@@ -238,6 +265,7 @@ final class IslandState: ObservableObject {
     private var bannerQueue: [NotchNotification] = []
     private var testSampleIndex = 0
     private var hoverWork: DispatchWorkItem?
+    private var hoverGeneration: UInt64 = 0
     private var hoverSuppressedUntil: CFTimeInterval = 0
     private var helloTimer: DispatchWorkItem?
     private var quietExpiry: DispatchWorkItem?
@@ -250,7 +278,8 @@ final class IslandState: ObservableObject {
 
     static let recentLifetime: TimeInterval = 600
 
-    init() {
+    init(activities: ActivityCenter = .shared) {
+        self.activities = activities
         let demo = ProcessInfo.processInfo.environment["KRAMAISLAND_DEMO"] == "1"
         let directory = demo ? FileManager.default.temporaryDirectory.appending(path: "KramaIslandDemo/\(UUID())")
                              : URL.applicationSupportDirectory.appending(path: "KramaIsland")
@@ -313,6 +342,7 @@ final class IslandState: ObservableObject {
             .sink { [weak self] _, displayID in
                 guard let self else { return }
                 let visible = self.smartTiling.isIslandVisible
+                if visible && !self.isSmartTilingVisible { self.endHover() }
                 if let displayID, visible, self.activeDisplayID != displayID {
                     self.activeDisplayID = displayID
                 }
@@ -352,6 +382,7 @@ final class IslandState: ObservableObject {
             .sink { [weak self] alert in
                 guard let self else { return }
                 if alert != nil {
+                    self.endHover()
                     NotificationCenter.default.post(name: .notchRecoverPanels, object: nil)
                 }
                 self.securityAlert = alert
@@ -751,6 +782,10 @@ final class IslandState: ObservableObject {
         l.customHeight = activeSize.clampedHeight
         l.compactWidthOffset = activeSize.clampedCompactWidthOffset
         l.compactHeightOffset = activeSize.clampedCompactHeightOffset
+        if l.hasDock && settings.compactDock {
+            l.dockHidden = settings.compactDockStyle == "hidden"
+            l.workspace = l.mode == .expanded || !shadeTab.isAvailable(in: settings) ? .home : shadeTab
+        }
         if l.mode != .compact || compactMedia == nil { setMediaHover(nil) }
         if l != layout { layout = l }
     }
@@ -758,13 +793,19 @@ final class IslandState: ObservableObject {
     func setSizePreview(_ active: Bool, on displayID: CGDirectDisplayID? = nil) {
         isSizePreviewActive = active
         if active {
+            cancelPendingHover()
             let target = displayID.map { resolvedTargetDisplay(preferred: $0) } ?? activeDisplayID
-            withAnimation(Motion.spring) {
+            withAnimation(Motion.islandExpand) {
                 if activeDisplayID != target { activeDisplayID = target }
                 isLauncherOpen = false
                 banner = nil
                 isHelloVisible = false
-                if !isShadeOpen { isShadeOpen = true }
+                if !isShadeOpen {
+                    editingWidgets = false
+                    shadeTab = settings.openingTab
+                    isExpanded = false
+                    isShadeOpen = true
+                }
             }
         } else if isShadeOpen {
             closeShade()
@@ -799,7 +840,8 @@ final class IslandState: ObservableObject {
         }
         helloStartedAt = Date()
         helloNonce += 1
-        withAnimation(Motion.spring) {
+        cancelPendingHover()
+        withAnimation(Motion.liveActivity) {
             isShadeOpen = false
             isLauncherOpen = false
             isExpanded = false
@@ -818,7 +860,7 @@ final class IslandState: ObservableObject {
         helloTimer?.cancel()
         helloTimer = nil
         guard isHelloVisible else { return }
-        withAnimation(Motion.spring) { isHelloVisible = false }
+        withAnimation(Motion.islandCollapse) { isHelloVisible = false }
     }
 
     private func updateHint(mediaProblem: String?) {
@@ -856,58 +898,102 @@ final class IslandState: ObservableObject {
     enum MediaHover { case artwork, playback }
     @Published private(set) var mediaHover: MediaHover?
 
-    func setMediaHover(_ target: MediaHover?, on displayID: CGDirectDisplayID? = nil) {
-        if let displayID, target != nil, displayID != activeDisplayID { activeDisplayID = displayID }
-        guard target != mediaHover else { return }
-        if target != nil { hoverWork?.cancel() }
-        withAnimation(Motion.quick) { mediaHover = target }
+    /// Cancels any scheduled hover enter/exit work and advances the generation token so an already
+    /// queued GCD callback can never mutate state after an interrupting interaction.
+    private func cancelPendingHover() {
+        hoverGeneration &+= 1
+        hoverWork?.cancel()
+        hoverWork = nil
     }
 
-    /// Temporarily prevents hover-expand right after an AirDrop launch so the island tucks
-    /// away cleanly while macOS presents the AirDrop sheet.
+    private func endHover() {
+        cancelPendingHover()
+        if isExpanded { isExpanded = false }
+    }
+
+    private func canHover(on id: CGDirectDisplayID) -> Bool {
+        settings.openOnHover && CACurrentMediaTime() >= hoverSuppressedUntil
+            && (managedDisplayIDs.isEmpty || managedDisplayIDs.contains(id))
+            && !hiddenDisplayIDs.contains(id) && !isShadeOpen && !isLauncherOpen
+            && !isSmartTilingVisible && !isDragTargeted && banner == nil && securityAlert == nil
+    }
+
+    func setMediaHover(_ target: MediaHover?, on displayID: CGDirectDisplayID? = nil) {
+        if let displayID, target == nil, displayID != activeDisplayID { return }
+        if target != nil {
+            endHover()
+            if let displayID, displayID != activeDisplayID { activeDisplayID = displayID }
+        }
+        guard target != mediaHover else { return }
+        withAnimation(Motion.compactResize) { mediaHover = target }
+    }
+
+    /// Temporarily prevents hover-expand right after an AirDrop launch or explicit dismiss so the
+    /// island tucks away cleanly without bouncing back open.
     func suppressHover(for seconds: TimeInterval) {
         hoverSuppressedUntil = max(hoverSuppressedUntil, CACurrentMediaTime() + seconds)
-        hoverWork?.cancel()
+        cancelPendingHover()
         if isExpanded {
-            withAnimation(Motion.quick) { isExpanded = false }
+            withAnimation(Motion.islandCollapse) { isExpanded = false }
         }
     }
 
     /// Hover-enter uses `hoverDelay` (default 30 ms for near-instant open); hover-exit waits
-    /// briefly so grazing the edge doesn't flicker.
+    /// `hoverCloseDelay` so grazing the edge doesn't flicker. Every transition is interruptible
+    /// and generation-guarded against stale queued callbacks.
     func setHovering(_ hovering: Bool, on displayID: CGDirectDisplayID? = nil) {
-        hoverWork?.cancel()
         if hovering {
-            guard settings.openOnHover, CACurrentMediaTime() >= hoverSuppressedUntil else { return }
-            if let displayID, activeDisplayID != displayID {
-                activeDisplayID = displayID
-            }
+            let owner = displayID ?? activeDisplayID
+            guard canHover(on: owner) else { return }
+            cancelPendingHover()
+            if activeDisplayID != owner { activeDisplayID = owner }
             guard !isExpanded else { return }
-            let delay = settings.hoverDelay
+            let delay = max(0, settings.hoverDelay)
             if delay <= 0.005 {
-                withAnimation(Motion.spring) { self.isExpanded = true }
+                withAnimation(Motion.islandExpand) { self.isExpanded = true }
                 return
             }
+            let generation = hoverGeneration
             let work = DispatchWorkItem { [weak self] in
-                guard let self, self.settings.openOnHover, !self.isExpanded else { return }
-                withAnimation(Motion.spring) { self.isExpanded = true }
+                guard let self,
+                      self.hoverGeneration == generation,
+                      self.activeDisplayID == owner, self.canHover(on: owner),
+                      !self.isExpanded else { return }
+                withAnimation(Motion.islandExpand) { self.isExpanded = true }
             }
             hoverWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
         } else {
             if let displayID, activeDisplayID != displayID { return }
+            cancelPendingHover()
+            guard isExpanded else { return }
+            let closeDelay = min(2, max(0, settings.hoverCloseDelay))
+            if closeDelay <= 0.005 {
+                withAnimation(Motion.islandCollapse) { self.isExpanded = false }
+                return
+            }
+            let generation = hoverGeneration
             let work = DispatchWorkItem { [weak self] in
-                guard let self, self.isExpanded else { return }
-                withAnimation(Motion.spring) { self.isExpanded = false }
+                guard let self, self.hoverGeneration == generation, self.isExpanded else { return }
+                withAnimation(Motion.islandCollapse) { self.isExpanded = false }
             }
             hoverWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + min(2, max(0, settings.hoverCloseDelay)), execute: work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + closeDelay, execute: work)
         }
     }
 
     func setDragTargeted(_ targeted: Bool, on displayID: CGDirectDisplayID) {
-        if targeted { activeDisplayID = displayID }
-        if isDragTargeted != targeted { isDragTargeted = targeted }
+        if targeted {
+            endHover()
+            if activeDisplayID != displayID { activeDisplayID = displayID }
+        } else if activeDisplayID != displayID {
+            // AppKit can deliver the first panel's exit after the second panel's enter.
+            return
+        }
+        guard isDragTargeted != targeted else { return }
+        withAnimation(targeted ? Motion.islandExpand : Motion.islandCollapse) {
+            isDragTargeted = targeted
+        }
     }
 
     private func hoverChanged() {
@@ -951,7 +1037,10 @@ final class IslandState: ObservableObject {
             return
         }
 
-        withAnimation(Motion.spring) { banner = note }
+        withAnimation(Motion.liveActivity) {
+            endHover()
+            banner = note
+        }
         if isBannerHovered { bannerTimer?.cancel() } else { scheduleBannerDismiss(after: bannerDuration) }
     }
 
@@ -976,12 +1065,12 @@ final class IslandState: ObservableObject {
         if !bannerQueue.isEmpty {
             let next = bannerQueue.removeFirst()
             bannerQueueCount = bannerQueue.count
-            withAnimation(Motion.spring) { banner = next }
+            withAnimation(Motion.liveActivity) { banner = next }
             if !isBannerHovered { scheduleBannerDismiss(after: bannerDuration) }
             return
         }
         isBannerHovered = false
-        withAnimation(Motion.quick) { banner = nil }
+        withAnimation(Motion.islandCollapse) { banner = nil }
     }
 
     func openShadeFromBanner() {
@@ -1051,7 +1140,7 @@ final class IslandState: ObservableObject {
                 id: "preview.\(UUID().uuidString)",
                 bundleID: "com.apple.mail",
                 appName: "Mail",
-                title: "GitHub · Seavik2142/KramaIsland",
+                title: "GitHub · Seavik168/KramaIsland",
                 subtitle: "Build Ready",
                 body: "Your signed build is ready for macOS.",
                 date: now
@@ -1070,9 +1159,11 @@ final class IslandState: ObservableObject {
         } else {
             Feedback.tap()
         }
-        withAnimation(Motion.spring) {
+        cancelPendingHover()
+        withAnimation(Motion.liveActivity) {
             isShadeOpen = false
             isLauncherOpen = false
+            isExpanded = false
             banner = note
         }
         if isBannerHovered { bannerTimer?.cancel() } else { scheduleBannerDismiss(after: bannerDuration) }
@@ -1152,26 +1243,34 @@ final class IslandState: ObservableObject {
     func toggleShade(on displayID: CGDirectDisplayID? = nil, tab: ShadeTab? = nil) {
         if ProcessInfo.processInfo.environment["KRAMAISLAND_DEBUG"] != nil { NSLog("KramaIsland: toggleShade (was open: %d)", isShadeOpen ? 1 : 0) }
         Feedback.tap()
+        cancelPendingHover()
         let target = resolvedTargetDisplay(preferred: displayID)
-        withAnimation(Motion.spring) {
+        let closing = isShadeOpen && activeDisplayID == target
+        let switchingDisplayOrTab = isShadeOpen && activeDisplayID != target
+        let anim = closing ? Motion.islandCollapse : (switchingDisplayOrTab || isLauncherOpen ? Motion.workspaceSwitch : Motion.islandExpand)
+        withAnimation(anim) {
             if isLauncherOpen { isLauncherOpen = false; query = "" }
             if isShadeOpen, activeDisplayID != target {
                 // Switching Shade from Display A directly to Display B keeps it open on B.
                 activeDisplayID = target
             } else {
                 activeDisplayID = target
-                if !isShadeOpen { shadeTab = tab ?? settings.openingTab }
+                if !isShadeOpen {
+                    editingWidgets = false
+                    shadeTab = tab ?? settings.openingTab
+                }
                 isShadeOpen.toggle()
             }
             if isShadeOpen { banner = nil }
-            else { subtitles.deactivate() }
+            isExpanded = false
         }
     }
 
     func openShade(on displayID: CGDirectDisplayID? = nil, tab: ShadeTab? = nil) {
+        cancelPendingHover()
         let target = resolvedTargetDisplay(preferred: displayID)
         if isShadeOpen {
-            if let tab { withAnimation(Motion.spring) { shadeTab = tab } }
+            if let tab { withAnimation(Motion.workspaceSwitch) { shadeTab = tab } }
             if activeDisplayID == target { return }
         }
         toggleShade(on: target, tab: tab)
@@ -1180,21 +1279,26 @@ final class IslandState: ObservableObject {
     func openMusicSubtitles(on displayID: CGDirectDisplayID? = nil) {
         Feedback.tap()
         openShade(on: displayID, tab: .music)
-        withAnimation(Motion.reduce ? .easeOut(duration: 0.14) : Motion.spring) {
+        withAnimation(Motion.workspaceSwitch) {
             musicSubtitlesOpen = true
         }
     }
 
     func editWidgets(on displayID: CGDirectDisplayID? = nil) {
         openShade(on: displayID, tab: .home)
-        editingWidgets = true
+        withAnimation(Motion.workspaceSwitch) {
+            editingWidgets = true
+        }
     }
 
     func closeShade() {
         isSizePreviewActive = false
-        subtitles.deactivate()
-        suppressHover(for: 0.25)
-        withAnimation(Motion.quick) { isShadeOpen = false }
+        hoverSuppressedUntil = max(hoverSuppressedUntil, CACurrentMediaTime() + 0.25)
+        cancelPendingHover()
+        withAnimation(Motion.islandCollapse) {
+            isExpanded = false
+            isShadeOpen = false
+        }
     }
 
     func createQuickNote(on displayID: CGDirectDisplayID? = nil) {
@@ -1208,9 +1312,13 @@ final class IslandState: ObservableObject {
 
     func toggleLauncher() {
         DispatchQueue.main.async {
+            self.cancelPendingHover()
             let target = self.resolvedTargetDisplay(preferred: nil)
-            withAnimation(Motion.spring) {
+            let closing = self.isLauncherOpen && self.activeDisplayID == target
+            let anim = closing ? Motion.islandCollapse : (self.isShadeOpen ? Motion.workspaceSwitch : Motion.islandExpand)
+            withAnimation(anim) {
                 if self.isShadeOpen { self.isShadeOpen = false }
+                self.isExpanded = false
                 if self.isLauncherOpen, self.activeDisplayID != target {
                     self.activeDisplayID = target
                 } else {
@@ -1235,14 +1343,20 @@ final class IslandState: ObservableObject {
     }
 
     func openLauncherFromShade() {
-        withAnimation(Motion.spring) {
+        cancelPendingHover()
+        withAnimation(Motion.workspaceSwitch) {
             isShadeOpen = false
+            isExpanded = false
             isLauncherOpen = true
         }
     }
 
     func closeLauncher() {
-        withAnimation(Motion.quick) { isLauncherOpen = false }
+        cancelPendingHover()
+        withAnimation(Motion.islandCollapse) {
+            isLauncherOpen = false
+            isExpanded = false
+        }
         query = ""
     }
 
@@ -1429,7 +1543,7 @@ final class IslandState: ObservableObject {
                                        end: demoTime(14, 0), location: "Market Street", joinURL: nil,
                                        color: UI.semanticPositive, isAllDay: false),
         ])
-        clipboard.seed(["https://github.com/Seavik2142/KramaIsland", "swift build -c release",
+        clipboard.seed(["https://github.com/Seavik168/KramaIsland", "swift build -c release",
                         "Ship v1.0 on Friday, demo at 3 pm"])
         timer.start(minutes: 25, alreadyElapsed: 7 * 60 + 18)
 
@@ -1452,7 +1566,7 @@ final class IslandState: ObservableObject {
 
     func demoBanner() {
         guard let note = recent.first else { return }
-        withAnimation(Motion.spring) { banner = note }
+        withAnimation(Motion.liveActivity) { banner = note }
     }
 
     func demoActivity() {

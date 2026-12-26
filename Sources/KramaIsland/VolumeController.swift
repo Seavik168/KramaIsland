@@ -117,7 +117,7 @@ final class VolumeController: ObservableObject {
         hideWork?.cancel()
         hideWork = nil
         if isHUDVisible {
-            withAnimation(Motion.quick) { isHUDVisible = false }
+            withAnimation(Motion.islandCollapse) { isHUDVisible = false }
         }
     }
 
@@ -406,7 +406,7 @@ final class VolumeController: ObservableObject {
     func presentHUD(duration: TimeInterval = VolumeController.hudDuration) {
         guard AppSettings.shared.volumeHUDEnabled else { return }
         if !isHUDVisible {
-            withAnimation(Motion.spring) { isHUDVisible = true }
+            withAnimation(Motion.liveActivity) { isHUDVisible = true }
         }
         scheduleHide(after: duration)
     }
@@ -417,7 +417,7 @@ final class VolumeController: ObservableObject {
         isHUDHovered = false
         isScrubbingActive = false
         if isHUDVisible {
-            withAnimation(Motion.quick) { isHUDVisible = false }
+            withAnimation(Motion.islandCollapse) { isHUDVisible = false }
         }
     }
 
@@ -455,7 +455,7 @@ final class VolumeController: ObservableObject {
         guard !isHUDHovered, !isScrubbingActive else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.isHUDHovered, !self.isScrubbingActive else { return }
-            withAnimation(Motion.quick) { self.isHUDVisible = false }
+            withAnimation(Motion.islandCollapse) { self.isHUDVisible = false }
         }
         hideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)

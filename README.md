@@ -4,7 +4,7 @@
   <p><strong>A native, 120 fps Dynamic Island for macOS — media, volume, window tiling, notifications, clipboard &amp; launcher in one seamless obsidian surface.</strong></p>
 
   <p>
-    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.32-0A84FF?style=flat-square" alt="Version 1.6.32" /></a>
+    <a href="https://github.com/Seavik168/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.33-0A84FF?style=flat-square" alt="Version 1.6.33" /></a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/architecture-Apple%20Silicon-111827?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/Swift-6.2%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.2+" />
@@ -12,22 +12,22 @@
   </p>
 
   <p>
-    <a href="https://github.com/Seavik2142/KramaIsland/releases/latest/download/KramaIsland.dmg"><strong>Download KramaIsland.dmg</strong></a>
+    <a href="https://github.com/Seavik168/KramaIsland/releases/latest/download/KramaIsland.dmg"><strong>Download KramaIsland.dmg</strong></a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/Seavik2142/KramaIsland/releases">Releases</a>
+    <a href="https://github.com/Seavik168/KramaIsland/releases">Releases</a>
     &nbsp;·&nbsp;
-    <a href="https://seavik2142.github.io/KramaIsland/">Website</a>
+    <a href="https://kramaisland-landing.vercel.app/">Website</a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/Seavik2142/KramaIsland/issues">Report an Issue</a>
+    <a href="https://github.com/Seavik168/KramaIsland/issues">Report an Issue</a>
   </p>
 
-  <p><sub>Created and maintained by <a href="https://github.com/Seavik2142"><strong>Mao Seavik</strong></a> · Pure Swift, SwiftUI &amp; AppKit · No account required</sub></p>
+  <p><sub>Created and maintained by <a href="https://github.com/Seavik168"><strong>Mao Seavik</strong></a> · Pure Swift, SwiftUI &amp; AppKit · No account required</sub></p>
 </div>
 
 <br />
 
 <div align="center">
-  <img src="docs/assets/workspace-home.png" width="1080" alt="KramaIsland with Now Playing, System Monitor, Focus Timer, Tasks and a five-tab dock" />
+  <img src="docs/assets/workspace-home.png" width="1080" alt="KramaIsland with Now Playing, System Monitor, Focus Timer, Tasks and a six-tab dock" />
 </div>
 
 ---
@@ -42,7 +42,7 @@ Built from scratch in **Swift, SwiftUI, AppKit, and CoreAudio** with [SwiftTerm]
 
 ## Home, Widgets & Teleprompter
 
-Hover to preview Home without taking keyboard focus. Click to keep it open. The dock opens **Home, Music, Calendar, Shelf, Agents and Inbox**. Use **…** at the upper right or right-click the island for Controls, Notes, Tasks, Terminal, settings and widget editing. Escape closes the panel outside the terminal.
+Hover to preview Home without taking keyboard focus. Click to keep it open. The dock follows the panel as it expands and closes. Reduce Motion switches the transition to a short fade. The dock opens **Home, Music, Calendar, Shelf, Agents and Inbox**. Use **…** at the upper right or right-click the island for Controls, Notes, Tasks, Terminal, settings and widget editing. Escape closes the panel outside the terminal.
 
 - **Home** starts with Now Playing, System Monitor, Focus Timer and Tasks. **Edit Widgets** supports dragging and arrow buttons. Choose from 13 widgets, including Shortcuts, Clipboard, Messages and Camera Mirror. **Reset** restores the default arrangement and keeps your data.
 - **Music** opens a player or website when idle. During playback, scrub the track, switch sources, click the cover to open the player, or click the **`L`** badge beside any song or video title to expand the split **Synced Lyrics & Live Subtitles** view (automatic time-synced LRCLIB lyrics with click-to-seek for music, real-time on-device CoreAudio + Speech Recognition captions for videos, full-sheet expand `⤢`, language picker, and local `.lrc` import). Hover over the cover on the closed island for track information, or hover over the bars and click to pause or resume. Music also offers audio output, player volume for Music, Spotify and VLC, and the next five Apple Music playlist entries.
@@ -108,7 +108,7 @@ In **Settings ▸ General**, choose the **Island Theme** (**Liquid Glass** with 
 ## Installation
 
 ### Download DMG (Recommended)
-1. Download **[KramaIsland.dmg](https://github.com/Seavik2142/KramaIsland/releases/latest/download/KramaIsland.dmg)** and drag **KramaIsland** into **Applications**.
+1. Download **[KramaIsland.dmg](https://github.com/Seavik168/KramaIsland/releases/latest/download/KramaIsland.dmg)** and drag **KramaIsland** into **Applications**.
 2. **First Launch (Gatekeeper):** Because KramaIsland is free, open source, and signed with the project's stable local certificate rather than a paid notarized Developer ID, macOS will ask you to confirm the first launch once:
    - **macOS 15+:** Click **Done**, then open **System Settings ▸ Privacy & Security**, scroll to *"KramaIsland was blocked"*, and click **Open Anyway**.
    - **macOS 13–14:** Right-click `KramaIsland.app` in Applications ▸ **Open**.
@@ -117,14 +117,14 @@ In **Settings ▸ General**, choose the **Island Theme** (**Liquid Glass** with 
      xattr -dr com.apple.quarantine /Applications/KramaIsland.app
      ```
 3. **Grant Permissions You Want to Use:** Open **KramaIsland Settings ▸ Privacy** for one-click status checks and direct links to System Settings.
-4. **Automatic Update Alerts:** Whenever a new release is published to [GitHub Releases](https://github.com/Seavik2142/KramaIsland/releases), KramaIsland alerts you in the Dynamic Island and with a clean Update Alert window — click **Update & Relaunch** to install in place while keeping all macOS permissions.
+4. **Automatic Update Alerts:** Whenever a new release is published to [GitHub Releases](https://github.com/Seavik168/KramaIsland/releases), KramaIsland alerts you in the Dynamic Island and with a clean Update Alert window — click **Update & Relaunch** to install in place while keeping all macOS permissions.
 
 ### Build & Run from Source
 
 Requires **macOS 13+** and **Xcode 26+ / Swift 6.2+** on Apple Silicon.
 
 ```bash
-git clone https://github.com/Seavik2142/KramaIsland.git
+git clone https://github.com/Seavik168/KramaIsland.git
 cd KramaIsland
 swift run
 ```
@@ -132,20 +132,20 @@ swift run
 For native Live Activities, build the app bundle with Xcode 27.3 or later. A bare `swift run` uses the in-app timer. The host still targets macOS 13, and only the WidgetKit extension requires macOS 27.3.
 
 ```bash
-scripts/make-dmg.sh 1.6.32 --app-only   # prints the signed app path under .build
+scripts/make-dmg.sh 1.6.33 --app-only   # prints the signed app path under .build
 ```
 
 To build a signed `.app` bundle and distributable `.dmg`:
 
 ```bash
 scripts/signing-identity.sh   # one-time setup: creates stable "KramaIsland Developer" cert
-scripts/make-dmg.sh 1.6.32    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
+scripts/make-dmg.sh 1.6.33    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
 ```
 
 To publish a new release so every user automatically receives an update alert:
 
 ```bash
-scripts/release.sh 1.6.32      # builds, signs, pushes, and publishes GitHub Release with DMG
+scripts/release.sh 1.6.33      # builds, signs, pushes, and publishes GitHub Release with DMG
 ```
 
 For a new version, use a Git signing key registered with the publishing account on GitHub. After merging each repository’s release commit, run the app repository’s `scripts/sign-release-tag.sh vX.Y.Z <merge-commit>` from that checkout. The helper accepts a tag once GitHub verifies its signature and target. Use `gh release create --verify-tag` when publishing manually.
@@ -271,9 +271,9 @@ echo '{"title":"Build Complete","subtitle":"main · 12s","symbol":"hammer.fill",
 
 ## Author
 
-Created and maintained by **Mao Seavik** ([@Seavik2142](https://github.com/Seavik2142)).
+Created and maintained by **Mao Seavik** ([@Seavik168](https://github.com/Seavik168)).
 
-Questions, feature requests, or bug reports? Open an [issue on GitHub](https://github.com/Seavik2142/KramaIsland/issues).
+Questions, feature requests, or bug reports? Open an [issue on GitHub](https://github.com/Seavik168/KramaIsland/issues).
 
 ## License
 
