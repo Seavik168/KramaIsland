@@ -4,7 +4,7 @@
   <p><strong>A native, 120 fps Dynamic Island for macOS — media, volume, window tiling, notifications, clipboard &amp; launcher in one seamless obsidian surface.</strong></p>
 
   <p>
-    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.29-0A84FF?style=flat-square" alt="Version 1.6.29" /></a>
+    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.30-0A84FF?style=flat-square" alt="Version 1.6.30" /></a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/architecture-Apple%20Silicon-111827?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/Swift-6.2%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.2+" />
@@ -42,7 +42,7 @@ Built from scratch in **Swift, SwiftUI, AppKit, and CoreAudio** with [SwiftTerm]
 
 ## Home, Widgets & Teleprompter
 
-Hover to preview Home without taking keyboard focus. Click to keep it open. The dock opens **Home, Music, Calendar, Shelf and Agents**. Use **…** at the upper right or right-click the island for Controls, Notes, Tasks, Inbox, Terminal, settings and widget editing. Escape closes the panel outside the terminal.
+Hover to preview Home without taking keyboard focus. Click to keep it open. The dock opens **Home, Music, Calendar, Shelf, Agents and Inbox**. Use **…** at the upper right or right-click the island for Controls, Notes, Tasks, Terminal, settings and widget editing. Escape closes the panel outside the terminal.
 
 - **Home** starts with Now Playing, System Monitor, Focus Timer and Tasks. **Edit Widgets** supports dragging and arrow buttons. Choose from 13 widgets, including Shortcuts, Clipboard, Messages and Camera Mirror. **Reset** restores the default arrangement and keeps your data.
 - **Music** opens a player or website when idle. During playback, scrub the track, switch sources or click the cover to open the player. Hover over the cover on the closed island for track information. Hover over the bars and click to pause or resume. Music also offers audio output, player volume for Music, Spotify and VLC, the next five Apple Music playlist entries and timed lyrics from a local LRC file.
@@ -98,14 +98,6 @@ In **Settings ▸ General**, choose the opening tab, hover timing, glass appeara
 - **Calendar, Local Weather, Pomodoro Timer, File Shelf, Quick Notes & Camera Mirror** — One-click Join buttons for Zoom/Meet/Teams/Webex, permission-gated local forecast, countdown ring in the notch ears, drag-and-drop File Shelf with AirDrop, locally stored Quick Notes (`⌃⌥N`), and instant Camera Mirror check before meetings.
 - **Live Activities** — Charger plug/unplug & low-battery alerts (20/10/5%), AirPods/Bluetooth connect alerts with L/R/Case battery, active `~/Downloads` progress ring, and Shortcuts custom activities via JSON.
 
-### Face Scan
-
-Open **Settings ▸ Face Scan ▸ Set Up Face Scan**. Verify with macOS to start the camera. With just your face in view, look ahead, turn slightly to either side, then look back. Verify again to save the profile in Keychain. KramaIsland stores measurements and image feature prints without saving camera photos or video.
-
-Profiles created before guided setup need to be replaced once. Canceling setup leaves the existing profile untouched. Use **Reset** to erase it after macOS verification.
-
-For everyday scans, look at the camera and hold still briefly. **Require a mouth gesture** adds an optional movement check. A photo or recording may fool a camera check. A match opens the requested Privacy Shield or protected Shade items immediately, and **Settings ▸ Face Scan ▸ Re-lock private items** lets you keep protected Shade tabs unlocked for `15 min` (default), `5 min`, `Every close`, or `Until Mac locks`. After a manual lock, choose **Scan Face** to start. Touch ID or your Mac password remains available as an alternative. Use the macOS Lock Screen to lock the whole Mac.
-
 ### Privacy-First Architecture & Very High Security Guard
 - **100% On-Device Security Guard (`Very High` Level)** — Real-time `~/Downloads` and `~/Library/Caches` malware drop watchers, **Deep Hidden Files & Patched Apps Scanner** (dot-executables, macOS `chflags UF_HIDDEN` stealth items, cracked/dylib-injected apps, `CorePatch` leftovers, `/Library/PrivilegedHelperTools`, and Browser `NativeMessagingHosts`), native Apple `Security.framework` code-signature & fake Apple app detection (`Finder.app` / `com.apple.*` impersonators), Background Task Management (`sfltool dumpbtm`) and `LaunchAgents`/`LaunchDaemons` persistence guard, `setuid`-root privilege escalation detection, Chrome/Chromium remote-debugging port (`9222`) cookie-theft guard, active remote-control/RAT alerts (SSH, VNC, AnyDesk, TeamViewer, RustDesk), drag-to-notch **Scan File**, one-click **Stop Process** / **Move to Trash**, and a **10-point macOS Security Posture** dashboard in **Settings ▸ Security**.
 - **Local storage** — Notes and tasks stay in Application Support on this Mac. Optional forecasts use Open-Meteo and update checks contact GitHub.
@@ -140,20 +132,20 @@ swift run
 For native Live Activities, build the app bundle with Xcode 27.3 or later. A bare `swift run` uses the in-app timer. The host still targets macOS 13, and only the WidgetKit extension requires macOS 27.3.
 
 ```bash
-scripts/make-dmg.sh 1.6.29 --app-only   # prints the signed app path under .build
+scripts/make-dmg.sh 1.6.30 --app-only   # prints the signed app path under .build
 ```
 
 To build a signed `.app` bundle and distributable `.dmg`:
 
 ```bash
 scripts/signing-identity.sh   # one-time setup: creates stable "KramaIsland Developer" cert
-scripts/make-dmg.sh 1.6.29    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
+scripts/make-dmg.sh 1.6.30    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
 ```
 
 To publish a new release so every user automatically receives an update alert:
 
 ```bash
-scripts/release.sh 1.6.29      # builds, signs, pushes, and publishes GitHub Release with DMG
+scripts/release.sh 1.6.30      # builds, signs, pushes, and publishes GitHub Release with DMG
 ```
 
 For a new version, use a Git signing key registered with the publishing account on GitHub. After merging each repository’s release commit, run the app repository’s `scripts/sign-release-tag.sh vX.Y.Z <merge-commit>` from that checkout. The helper accepts a tag once GitHub verifies its signature and target. Use `gh release create --verify-tag` when publishing manually.
@@ -207,15 +199,17 @@ For a new version, use a Git signing key registered with the publishing account 
 
 ## Permissions
 
-Permissions depend on the modules you enable. **Protect private Shade content** covers Notes, Tasks, Clipboard and Inbox for the current visit. This is a display lock. Notes and tasks are local JSON files in `~/Library/Application Support/KramaIsland/`.
+Permissions depend on the modules you enable. Notes and tasks are local JSON files in `~/Library/Application Support/KramaIsland/`.
 
 | Permission | Required For | Notes |
 |---|---|---|
 | **System & App Protection Override** (Accessibility on earlier systems) | Window tiling, live banners, global shortcuts, volume and browser media keys | On 27.3, choosing individual apps allows targeted window control. If key interception is unavailable, the standard macOS volume popup remains available. |
-| **Full Disk Access** | Optional Notification Center history | On 27.3, select KramaIsland and choose the folder containing the notification database. Use **Settings ▸ Privacy ▸ Folder** to locate it. Live banners can work independently. |
+| **Full Disk Access** | Optional Notification Center history | On 27.3, select KramaIsland and choose the folder containing the notification database. Use **Settings ▸ Notifications** or **Privacy** to locate it. Live banners can work independently. |
 | **Calendar** | Next upcoming meeting & one-click Join links | Requested only when enabled |
 | **Location** | Local Weather | Load or Refresh sends coordinates rounded to two decimal places to Open-Meteo. Hovering alone makes no forecast request. |
-| **Camera** | Face Scan, Privacy Shield return checks, Away Auto-Lock and Camera Mirror | After permission is granted, enabled features can check the camera on wake or while idle. |
+| **Camera** | Camera Mirror | Requested on demand when you open Camera Mirror. |
+| **Microphone & Speech Recognition** | Quick Note dictation & Voice-Following Teleprompter | On-device speech recognition requested only when started. |
+| **System Audio Recording** | Optional Real-time Audio Spectrum (macOS 14.2+) | Private Core Audio tap; audio samples are never saved or uploaded. |
 | **Bluetooth** | AirPods & Bluetooth device connection + battery HUD | Deferred after launch |
 | **Automation** | Browser tab control, Music/Spotify/VLC & Dark Mode | Requested per app by macOS on first interaction |
 

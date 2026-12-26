@@ -670,12 +670,11 @@ private struct ShelfFileTile: View {
                 Button("Locate…", action: locate)
             } else {
                 Button("Quick Look") { preview = url }
-                if let state = IslandState.shared, !state.isPrivateContentLocked,
+                if let state = IslandState.shared,
                    !state.settings.pinnedShortcuts.isEmpty {
                     Menu("Run Shortcut with File") {
                         ForEach(state.settings.pinnedShortcuts, id: \.self) { name in
                             Button(name) {
-                                guard !state.isPrivateContentLocked else { return }
                                 shelf.jobs.runShortcut(name, file: url)
                             }
                             .disabled(shelf.jobs.busy)

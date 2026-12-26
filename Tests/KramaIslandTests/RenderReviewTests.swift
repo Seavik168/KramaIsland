@@ -19,16 +19,16 @@ final class RenderReviewTests: XCTestCase {
         defer { defaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
 
         func set(_ width: Int, _ widgets: [HomeWidget] = [.media, .timer, .system, .notes],
-                 locked: Bool = false, seasonal: Bool = false, compact: Bool = true, dock: String = "icons") {
+                 seasonal: Bool = false, compact: Bool = true, dock: String = "icons") {
             defaults.setVolatileDomain(["islandWidth": width, "islandHeight": 244, "islandDisplaySizesJSON": "",
-                                        "shadeStartTab": "home", "faceScanEnabled": true, "showWidgetsOnHover": true,
+                                        "shadeStartTab": "home", "showWidgetsOnHover": true,
                                         "islandShadow": true, "airDropEnabled": true, "openOnHover": true,
                                         "compactDockStyle": dock, "clipboardEnabled": true, "pinnedShortcuts": [],
                                         "hidePlayerInFront": false, "hidePausedPlayer": false,
                                         "compactDock": compact, "translucentShade": true, "mediaEnabled": true,
                                         "calendarEnabled": true, "timerEnabled": true, "shelfEnabled": true,
                                         "notificationsEnabled": true, "homeFocusMinutes": 10, "homeBreakSelected": false,
-                                        "haptics": false, "faceScanPrivacyLock": locked, "christmasThemeEnabled": seasonal,
+                                        "haptics": false, "christmasThemeEnabled": seasonal,
                                         "timerLiveActivityEnabled": false, "downloadLiveActivityEnabled": false,
                                         "homeWidgetOrder": widgets.map(\.rawValue)], forName: UserDefaults.argumentDomain)
         }
@@ -183,7 +183,7 @@ final class RenderReviewTests: XCTestCase {
         try capture("strip")
         XCTAssertEqual(state.renderedSurfaceSize(for: id).height, 213, accuracy: 1)
         let dockWidth = try XCTUnwrap(state.dockWidths[id])
-        XCTAssertEqual(dockWidth, 196, accuracy: 1)
+        XCTAssertEqual(dockWidth, 234, accuracy: 2)
         XCTAssertEqual(noteField(host)?.string, state.notes.selected?.body)
         XCTAssertLessThan(state.renderedSurfaceSize(for: id).height, homeHeight)
         state.openShade(tab: .controls)
@@ -210,10 +210,9 @@ final class RenderReviewTests: XCTestCase {
         set(920, HomeWidget.allCases)
         state.objectWillChange.send()
         try capture("wide")
-        set(532, locked: true, seasonal: true)
+        set(532, seasonal: true)
         state.objectWillChange.send()
-        try capture("private")
-        XCTAssertNil(noteField(host))
+        try capture("seasonal")
         set(532)
         state.closeShade()
         state.isExpanded = true
@@ -244,24 +243,9 @@ final class RenderReviewTests: XCTestCase {
         try capture("notes-small")
         state.closeShade()
         RunLoop.main.run(until: Date().addingTimeInterval(0.45))
-        set(532, locked: true)
-        let originalCount = state.notes.notes.count
-        state.openShade(tab: .terminal)
-        try capture("terminal-locked")
-        XCTAssertNil(IslandTerminal.shared.view)
-        state.openShade(tab: .agents)
-        try capture("agents-locked")
-        XCTAssertTrue(state.isPrivateContentLocked)
-        state.createQuickNote()
-        XCTAssertEqual(state.shadeTab, .notes)
-        XCTAssertEqual(state.notes.notes.count, originalCount)
-        try capture("lockednotes")
-        XCTAssertTrue(state.isPrivateContentLocked)
-        XCTAssertEqual(state.notes.notes.count, originalCount)
         set(532)
         state.objectWillChange.send()
         RunLoop.main.run(until: Date().addingTimeInterval(0.45))
-        XCTAssertEqual(state.notes.notes.count, originalCount + 1)
         state.closeShade()
         state.openShade()
         XCTAssertEqual(state.shadeTab, .home)
@@ -354,5 +338,12 @@ final class RenderReviewTests: XCTestCase {
         let alertRep = try XCTUnwrap(alertHost.bitmapImageRepForCachingDisplay(in: alertHost.bounds))
         alertHost.cacheDisplay(in: alertHost.bounds, to: alertRep)
         try write(alertRep, named: "security-alert")
+
+        let previousTab = SettingsRouter.shared.tab
+        defer { SettingsRouter.shared.tab = previousTab }
+        for tab in ["general", "notifications", "agents", "modules", "permissions"] {
+            SettingsRouter.shared.tab = tab
+            try captureCard(SettingsView().frame(width: 880, height: 660), name: "settings-\(tab)")
+        }
     }
 }

@@ -193,7 +193,6 @@ struct NotchView: View {
             switch layout.mode {
             case .banner, .volume, .securityAlert: break    // interactive HUD / banner handles its own taps & buttons
             case .hello: state.dismissHello()
-            case .faceScan: if state.faceScan.enrollmentScene == nil { state.faceScan.cancelScan() }
             case .activity:
                 if let id = state.activity?.id, id.hasPrefix("agents.") {
                     state.activities.dismiss(id: id)
@@ -275,13 +274,6 @@ struct NotchView: View {
                 HelloGreetingView(startedAt: state.helloStartedAt, nonce: state.helloNonce)
             }
             .islandBranch(.hello)
-
-        case .faceScan:
-            VStack(spacing: 0) {
-                if g.hasNotch { notchClearance(g) }
-                FaceScanView(engine: state.faceScan)
-            }
-            .islandBranch(.faceScan)
 
         case .volume:
             VStack(spacing: 0) {

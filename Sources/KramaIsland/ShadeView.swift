@@ -11,7 +11,6 @@ struct ShadeContent: View {
     @ObservedObject var clipboard: ClipboardHistory
     @ObservedObject var calendar: CalendarModule
     @ObservedObject var weather: WeatherModule
-    @ObservedObject var faceScan: FaceScanEngine
     @ObservedObject var status: SystemStatus
     @ObservedObject var notificationWatcher: NotificationWatcher
     @ObservedObject private var brightness = DisplayBrightnessController.shared
@@ -45,13 +44,8 @@ struct ShadeContent: View {
         self.clipboard = state.clipboard
         self.calendar = state.calendar
         self.weather = state.weather
-        self.faceScan = state.faceScan
         self.status = state.status
         self.notificationWatcher = state.notificationWatcher
-    }
-
-    private var isPrivateLocked: Bool {
-        state.isPrivateContentLocked
     }
 
     private var availableTabs: [ShadeTab] { settings.availableTabs }
@@ -93,7 +87,7 @@ struct ShadeContent: View {
         if effectiveTab == .notes && bodyW < 560 && budget.customHeight == IslandLayout.defaultShadeHeight {
             budget.customHeight = 364
         }
-        if [.music, .agents, .terminal].contains(effectiveTab) && budget.customHeight == IslandLayout.defaultShadeHeight {
+        if [.music, .agents, .terminal, .notifications].contains(effectiveTab) && budget.customHeight == IslandLayout.defaultShadeHeight {
             budget.customHeight = 384
         }
         let scrollH = budget.shadeScrollHeight(activeGeo)
@@ -124,23 +118,11 @@ struct ShadeContent: View {
                     case .music:
                         MusicWorkspace(media: state.media, controller: state.mediaController)
                     case .terminal:
-                        if isPrivateLocked {
-                            facePrivacyGateCard(compact: true)
-                        } else {
-                            TerminalWorkspace(height: scrollH)
-                        }
+                        TerminalWorkspace(height: scrollH)
                     case .agents:
-                        if isPrivateLocked {
-                            facePrivacyGateCard(compact: true)
-                        } else {
-                            AgentWorkspace(feed: state.agentFeed)
-                        }
+                        AgentWorkspace(feed: state.agentFeed)
                     case .tasks:
-                        if isPrivateLocked {
-                            facePrivacyGateCard(compact: !isHorizontal)
-                        } else {
-                            TasksWorkspace(store: state.tasks)
-                        }
+                        TasksWorkspace(store: state.tasks)
                     case .controls:
                         controlsWorkspace(isHorizontal: isHorizontal)
                     case .calendar:
@@ -155,12 +137,7 @@ struct ShadeContent: View {
                             shelfAndClipboardWorkspace(isHorizontal: bodyW >= 560)
                         }
                     case .notes:
-                        if isPrivateLocked {
-                            facePrivacyGateCard(compact: !isHorizontal)
-                        } else {
-                            QuickNotesWorkspace(store: notes, isHorizontal: bodyW >= 560)
-                                .onAppear { state.createPendingNoteIfUnlocked() }
-                        }
+                        QuickNotesWorkspace(store: notes, isHorizontal: bodyW >= 560)
                     case .notifications:
                         notificationsWorkspace(isHorizontal: isHorizontal)
                     }
@@ -286,18 +263,9 @@ struct ShadeContent: View {
     @ViewBuilder private var powerActions: some View {
         Button {
             state.closeShade()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
-                FaceScanEngine.shared.activatePrivacyShield()
-            }
-        } label: {
-            Label("Lock with Dynamic Island (⌃⌥L)", systemImage: "lock.shield.fill")
-        }
-        Divider()
-        Button {
-            state.closeShade()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { QuickSystem.lockScreen() }
         } label: {
-            Label("macOS Lock Screen", systemImage: "lock.fill")
+            Label("Lock Screen (⌃⌥L)", systemImage: "lock.fill")
         }
         Button {
             state.closeShade()
@@ -345,7 +313,7 @@ struct ShadeContent: View {
                 .foregroundStyle(UI.secondaryText)
                 .frame(width: 26, height: 22)
                 .overlay(alignment: .topTrailing) {
-                    if updater.available != nil || (settings.compactDock && badgeCount(for: .notifications) > 0) {
+                    if updater.available != nil {
                         Circle().fill(UI.info).frame(width: 5, height: 5)
                     }
                 }
@@ -553,11 +521,7 @@ struct ShadeContent: View {
                 VStack(spacing: UI.stack) {
                     QuickAppsLauncherStrip(state: state)
                     if showClips {
-                        if isPrivateLocked {
-                            facePrivacyGateCard(compact: true)
-                        } else {
-                            clipboardSection
-                        }
+                        clipboardSection
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -570,11 +534,7 @@ struct ShadeContent: View {
                 }
                 QuickFilesCard(store: quickFiles, shelf: shelf) { state.closeShade() }
                 if showClips {
-                    if isPrivateLocked {
-                        facePrivacyGateCard(compact: false)
-                    } else {
-                        clipboardSection
-                    }
+                    clipboardSection
                 }
             }
         }
@@ -584,16 +544,12 @@ struct ShadeContent: View {
 
     @ViewBuilder
     private func notificationsWorkspace(isHorizontal: Bool) -> some View {
-        if isPrivateLocked {
-            facePrivacyGateCard(compact: !isHorizontal)
-        } else {
-            VStack(spacing: 10) {
-                MessageComposer()
-                if state.hasNotifications {
-                    NotificationHubSection(state: state, isHorizontal: isHorizontal)
-                } else {
-                    notificationsEmptyCard
-                }
+        VStack(spacing: 10) {
+            MessageComposer()
+            if state.hasNotifications {
+                NotificationHubSection(state: state, isHorizontal: isHorizontal)
+            } else {
+                notificationsEmptyCard
             }
         }
     }
@@ -669,25 +625,6 @@ struct ShadeContent: View {
             Text(label).font(UI.metaFont).foregroundStyle(UI.secondaryText)
             Text(value).font(UI.controlLabel)
         }
-    }
-
-    private func facePrivacyGateCard(compact: Bool) -> some View {
-        let availability = FaceUnlockAvailability(enabled: settings.faceScanEnabled, enrolled: faceScan.isEnrolled,
-                                                  cameraDenied: faceScan.cameraPermissionDenied)
-        return FacePrivacyGate(
-            availability: availability, compact: compact,
-            relockMinutes: settings.faceScanPrivacyRelockMinutes,
-            scan: { state.triggerFaceScan(reason: .unlockPrivacy) },
-            verify: { faceScan.authenticateWithTouchID(for: .unlockPrivacy) },
-            configure: {
-                state.closeShade()
-                if availability == .needsCamera { PrivacyPane.open(PrivacyPane.camera) }
-                else { SettingsWindowController.shared.show(tab: "faceScan") }
-            }
-        ) {
-            FaceScanGlyph(engine: faceScan, size: 28)
-        }
-        .onAppear { faceScan.refreshCameraPermission() }
     }
 
     /// Subtle bottom-right drag grip for direct horizontal & vertical resizing of the Dynamic Island.
@@ -781,7 +718,6 @@ struct ShadeContent: View {
                         item: item,
                         isCopied: copied == item.text,
                         onCopy: {
-                            guard !state.isPrivateContentLocked else { return }
                             clipboard.copy(item)
                             withAnimation(transitionAnimation) { copied = item.text }
                             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
@@ -814,9 +750,12 @@ struct ShadeContent: View {
         }()
         let subtitle: String = {
             switch engine {
-            case .needsPermission: return "Choose live banners or history in Privacy"
-            case .liveOnly: return "History is optional. Manage access in Privacy."
-            case .fullAndLive, .fullOnly: return "Synced with macOS Notification Center"
+            case .needsPermission: return "Choose live banners or history in Notifications"
+            case .liveOnly: return "History is optional. Manage access in Notifications."
+            case .fullAndLive, .fullOnly:
+                return state.notificationsClearedBefore > 0
+                    ? "Cleared earlier alerts · New alerts appear here automatically"
+                    : "Synced with macOS Notification Center"
             }
         }()
 
@@ -843,9 +782,19 @@ struct ShadeContent: View {
                     symbol: "lock.open.fill",
                     prominent: engine == .needsPermission,
                     small: true,
-                    help: "Open KramaIsland privacy settings"
+                    help: "Open KramaIsland notification settings"
                 ) {
-                    SettingsWindowController.shared.show(tab: "permissions")
+                    SettingsWindowController.shared.show(tab: "notifications")
+                }
+            } else if state.notificationsClearedBefore > 0 || !state.dismissed.isEmpty {
+                PillButton(
+                    title: "Restore",
+                    symbol: "arrow.uturn.backward",
+                    small: true,
+                    help: "Restore recent notifications from macOS Notification Center"
+                ) {
+                    Feedback.tap()
+                    state.refreshNotifications(resetDismissed: true)
                 }
             }
             IconButton(

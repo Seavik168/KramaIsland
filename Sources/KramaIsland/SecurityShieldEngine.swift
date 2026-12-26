@@ -494,9 +494,7 @@ final class SecurityShieldEngine: ObservableObject {
                 guard turnedOn else { return }
                 let s = AppSettings.shared
                 guard s.securityGuardEnabled, s.securityCameraAlertEnabled else { return }
-                if FaceScanEngine.shared.phase != .idle
-                    || FaceScanEngine.shared.isEnrolling
-                    || IslandState.shared?.showMirror == true { return }
+                if IslandState.shared?.showMirror == true { return }
                 let frontApp = NSWorkspace.shared.frontmostApplication?.localizedName ?? "An application"
                 let alert = SecurityAlert(
                     id: "camera.active.\(Int(Date().timeIntervalSince1970))",

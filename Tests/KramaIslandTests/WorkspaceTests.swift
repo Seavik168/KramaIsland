@@ -7,13 +7,13 @@ final class WorkspaceTests: XCTestCase {
         let all = ShadeTab.allCases
         XCTAssertEqual(Set(all.map(\.shortcut)).count, all.count)
         let primary = ShadeTab.dockTabs(available: all, compact: true, selected: .home)
-        XCTAssertEqual(primary, [.home, .music, .calendar, .shelf, .agents])
+        XCTAssertEqual(primary, [.home, .music, .calendar, .shelf, .agents, .notifications])
         XCTAssertEqual(ShadeTab.dockTabs(available: all, compact: true, selected: .notes), primary + [.notes])
         XCTAssertEqual(ShadeTab.dockTabs(available: all, compact: false, selected: .controls), all)
         let limited = primary.filter { $0 != .music }
         XCTAssertEqual(ShadeTab.home.neighbor(step: 1, in: limited), .calendar)
         XCTAssertNil(ShadeTab.home.neighbor(step: -1, in: limited))
-        XCTAssertNil(ShadeTab.agents.neighbor(step: 1, in: limited))
+        XCTAssertNil(ShadeTab.notifications.neighbor(step: 1, in: limited))
         XCTAssertNil(ShadeTab.music.neighbor(step: 1, in: limited))
     }
 

@@ -107,6 +107,7 @@ final class AppSettings: ObservableObject {
     @Pref("notificationDetectOTP", true) var notificationDetectOTP: Bool
     @Pref("notificationUnreadDot", true) var notificationUnreadDot: Bool
     @Pref("notificationSound", false) var notificationSound: Bool
+    @Pref("notificationsIncludeiPhone", true) var notificationsIncludeiPhone: Bool
     @Pref("mutedNotificationApps", "") var mutedNotificationApps: String     // comma-separated bundleIDs/names
     @Pref("calendarEnabled", true) var calendarEnabled: Bool
     @Pref("weatherEnabled", true) var weatherEnabled: Bool
@@ -142,22 +143,6 @@ final class AppSettings: ObservableObject {
     @Pref("mouseSoundPitch", 0.0) var mouseSoundPitch: Double
     @Pref("mouseSoundNaturalize", true) var mouseSoundNaturalize: Bool
     @Pref("mouseSoundMuteWhenQuiet", true) var mouseSoundMuteWhenQuiet: Bool
-    // Face Scan (MacBook Biometric Security — On-Device Apple Vision + Keychain)
-    @Pref("faceScanEnabled", true) var faceScanEnabled: Bool
-    @Pref("faceScanRequireGesture", false) var faceScanRequireGesture: Bool
-    @Pref("faceScanExpanded", true) var faceScanExpanded: Bool
-    @Pref("faceScanOnWake", true) var faceScanOnWake: Bool
-    @Pref("faceScanShieldOnSleep", true) var faceScanShieldOnSleep: Bool
-    @Pref("faceScanSoundEnabled", true) var faceScanSoundEnabled: Bool
-    @Pref("faceScanStrictness", "balanced") var faceScanStrictness: String
-    @Pref("faceScanLockOnIntruder", false) var faceScanLockOnIntruder: Bool
-    @Pref("faceScanShoulderAlert", true) var faceScanShoulderAlert: Bool
-    @Pref("faceScanTouchIDFallback", true) var faceScanTouchIDFallback: Bool
-    @Pref("faceScanPrivacyLock", false) var faceScanPrivacyLock: Bool
-    @Pref("faceScanPrivacyRelockMinutes", 15) var faceScanPrivacyRelockMinutes: Int
-    @Pref("faceScanAwayAutoLock", false) var faceScanAwayAutoLock: Bool
-    @Pref("faceScanAwayDelay", 60.0) var faceScanAwayDelay: Double
-    @Pref("faceScanAwayLockMode", "shield") var faceScanAwayLockMode: String
     @Pref("quickTogglesEnabled", true) var quickTogglesEnabled: Bool
     @Pref("smartTilingEnabled", true) var smartTilingEnabled: Bool
     @Pref("windowSnapEnabled", true) var windowSnapEnabled: Bool
@@ -779,6 +764,9 @@ enum PrivacyPane {
     static let calendars = "com.apple.preference.security?Privacy_Calendars"
     static let fullDiskAccess = "com.apple.preference.security?Privacy_AllFiles"
     static let camera = "com.apple.preference.security?Privacy_Camera"
+    static let microphone = "com.apple.preference.security?Privacy_Microphone"
+    static let speechRecognition = "com.apple.preference.security?Privacy_SpeechRecognition"
+    static let audioCapture = "com.apple.preference.security?Privacy_AudioCapture"
     static let bluetooth = "com.apple.preference.security?Privacy_Bluetooth"
     static let automation = "com.apple.preference.security?Privacy_Automation"
     static let lockScreen = "com.apple.Lock-Screen-Settings.extension"

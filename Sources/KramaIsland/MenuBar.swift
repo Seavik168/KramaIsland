@@ -107,10 +107,9 @@ final class MenuBarController: NSObject {
         menu.addItem(withTitle: "Refresh Dynamic Island", action: #selector(refreshIslandAction), keyEquivalent: "").target = self
         let launcher = menu.addItem(withTitle: "Search Apps", action: #selector(launcherAction), keyEquivalent: "")
         launcher.target = self
-        menu.addItem(withTitle: "Face Scan", action: #selector(runFaceScan), keyEquivalent: "").target = self
-        let shield = menu.addItem(withTitle: "Lock with Dynamic Island (Privacy Shield)", action: #selector(activatePrivacyShield), keyEquivalent: "l")
-        shield.keyEquivalentModifierMask = [.control, .option]
-        shield.target = self
+        let lock = menu.addItem(withTitle: "Lock Screen", action: #selector(lockScreen), keyEquivalent: "l")
+        lock.keyEquivalentModifierMask = [.control, .option]
+        lock.target = self
         let securityItem = menu.addItem(withTitle: "Security Guard", action: nil, keyEquivalent: "")
         securityItem.submenu = buildSecurityMenu()
         let layoutItem = menu.addItem(withTitle: "Window Layout", action: nil, keyEquivalent: "")
@@ -140,8 +139,7 @@ final class MenuBarController: NSObject {
     @objc private func shade() { openShade?() }
     @objc private func refreshIslandAction() { refreshIsland?() }
     @objc private func launcherAction() { openLauncher?() }
-    @objc private func runFaceScan() { IslandState.shared?.triggerFaceScan(reason: .manual) }
-    @objc private func activatePrivacyShield() { FaceScanEngine.shared.activatePrivacyShield() }
+    @objc private func lockScreen() { QuickSystem.lockScreen() }
     @objc private func scanFileSecurity() { SecurityShieldEngine.shared.pickAndScanFile() }
     @objc private func runMacSecurityCheck() { SecurityShieldEngine.shared.runFullMacSecurityCheck(showResultInIsland: true) }
     @objc private func runHiddenFilesScan() { SecurityShieldEngine.shared.runDeepHiddenFilesScan(showResultInIsland: true) }

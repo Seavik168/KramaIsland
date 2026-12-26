@@ -23,21 +23,17 @@ final class IslandState: ObservableObject {
 
     // Inputs
     @Published var isExpanded = false { didSet { hoverChanged() } }
-    @Published var isLauncherOpen = false {
+    @Published private(set) var isLauncherOpen = false {
         didSet {
-            if isLauncherOpen { pendingShadeDisplay = nil }
             refreshLayout()
         }
     }
     @Published var isShadeOpen = false {
         didSet {
-            if isShadeOpen { pendingShadeDisplay = nil }
             if oldValue && !isShadeOpen {
-                faceScan.shadeDidClose()
                 showMirror = false
                 editingWidgets = false
-                // An in-progress Face Scan must return to the tab that requested access.
-                if pendingShadeDisplay == nil { shadeTab = settings.openingTab }
+                shadeTab = settings.openingTab
             }
             refreshLayout()
         }
@@ -70,7 +66,6 @@ final class IslandState: ObservableObject {
     @Published private(set) var isHelloVisible = false { didSet { refreshLayout() } }
     @Published private(set) var helloNonce = 0
     @Published private(set) var helloStartedAt = Date()
-    @Published private(set) var isFaceScanVisible = false { didSet { refreshLayout() } }
     @Published private(set) var isSmartTilingVisible = false { didSet { refreshLayout() } }
     @Published private(set) var smartTilingDisplayID: CGDirectDisplayID? { didSet { refreshLayout() } }
     @Published private(set) var timerActive = false { didSet { refreshLayout() } }
@@ -86,11 +81,9 @@ final class IslandState: ObservableObject {
         didSet {
             if oldValue == .controls && shadeTab != .controls { showMirror = false }
             if shadeTab != .home { editingWidgets = false }
-            if shadeTab != .notes { newNoteRequested = false }
         }
     }
     @Published var editingWidgets = false
-    private var newNoteRequested = false
     /// Kept true while the user is live-previewing Dynamic Island dimensions from Settings.
     @Published var isSizePreviewActive = false
     /// True while directly dragging the Shade's corner resize handle.
@@ -102,8 +95,6 @@ final class IslandState: ObservableObject {
     @Published var activeDisplayID: CGDirectDisplayID = NotchGeometry.activeCursorDisplayID {
         didSet {
             if activeDisplayID != oldValue {
-                pendingShadeDisplay = nil
-                faceScan.shadeDidClose()
                 refreshLayout()
             }
         }
@@ -177,10 +168,6 @@ final class IslandState: ObservableObject {
             l.mode = isInteractiveOwner ? .launcher : (ears ? .compact : .collapsed)
         } else if isShadeOpen {
             l.mode = isInteractiveOwner ? .shade : (ears ? .compact : .collapsed)
-        } else if faceScan.enrollmentScene != nil && isInteractiveOwner {
-            l.mode = .faceScan
-        } else if isFaceScanVisible {
-            l.mode = .faceScan
         } else if isDragTargeted {
             l.mode = isInteractiveOwner ? .expanded : (ears ? .compact : .collapsed)
         } else if securityAlert != nil {
@@ -228,9 +215,7 @@ final class IslandState: ObservableObject {
     let caffeine = Caffeine.shared
     let windowManager = WindowManager.shared
     let smartTiling = WindowArrangementCoordinator.shared
-    let faceScan = FaceScanEngine.shared
     let security = SecurityShieldEngine.shared
-    private var pendingShadeDisplay: CGDirectDisplayID?
     private let battery = BatteryWatcher()
     private let bluetooth = BluetoothWatcher()
     private let downloads = DownloadsWatcher()
@@ -264,8 +249,7 @@ final class IslandState: ObservableObject {
         bind()
         launcher.actions = quickActions()
         launcher.clipboardItems = { [weak self] in
-            guard let self, !self.isPrivateContentLocked else { return [] }
-            return self.clipboard.items
+            self?.clipboard.items ?? []
         }
     }
 
@@ -282,25 +266,6 @@ final class IslandState: ObservableObject {
     // MARK: - Wiring
 
     private func bind() {
-        faceScan.$enrollmentScene
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] scene in
-                guard let self else { return }
-                if scene == .introduction {
-                    self.isShadeOpen = false
-                    self.isLauncherOpen = false
-                    NotificationCenter.default.post(name: .notchRecoverPanels, object: nil)
-                }
-                self.refreshLayout()
-            }
-            .store(in: &cancellables)
-        faceScan.shadeAccessChanges.combineLatest(faceScan.$isShieldActive)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.refreshLayout()
-                self?.objectWillChange.send()
-            }
-            .store(in: &cancellables)
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] note in
@@ -418,43 +383,6 @@ final class IslandState: ObservableObject {
         battery.onEvent = { [weak self] activity, chime in
             self?.presentBatteryEvent(activity, chime: chime)
         }
-        faceScan.onScanStateChanged = { [weak self] active in
-            guard let self else { return }
-            if !active && !self.isShadeOpen { self.newNoteRequested = false }
-            if !active || self.faceScan.activeReason != .unlockPrivacy {
-                self.pendingShadeDisplay = nil
-            } else if self.isShadeOpen {
-                self.pendingShadeDisplay = self.activeDisplayID
-            }
-            if active {
-                NotificationCenter.default.post(name: .notchRecoverPanels, object: nil)
-            }
-            withAnimation(Motion.spring) {
-                if active {
-                    self.isShadeOpen = false
-                    self.isLauncherOpen = false
-                    self.isExpanded = false
-                    self.isHelloVisible = false
-                    self.banner = nil
-                }
-                self.isFaceScanVisible = active
-            }
-        }
-        faceScan.onTouchIDPromptWillAppear = { [weak self] reason in
-            guard let self, reason == .unlockPrivacy, self.isShadeOpen else { return }
-            self.pendingShadeDisplay = self.activeDisplayID
-        }
-        faceScan.presentShadeForApproval = { [weak self] in
-            guard let self, !self.faceScan.isShieldActive,
-                  !self.isLauncherOpen, !self.isSmartTilingVisible else { return false }
-            let display = self.pendingShadeDisplay ?? (self.isShadeOpen ? self.activeDisplayID : nil)
-            guard let display,
-                  self.activeDisplayID == display, self.managedDisplayIDs.contains(display),
-                  !self.hiddenDisplayIDs.contains(display) else { return false }
-            guard self.isFaceScanVisible || self.isShadeOpen || self.pendingShadeDisplay != nil else { return false }
-            self.openShade(on: display, tab: self.shadeTab)
-            return self.isShadeOpen
-        }
         bluetooth.onEvent = { [weak self] in self?.show($0, when: \.bluetoothEnabled) }
         downloads.onEvent = { [weak self] in self?.show($0, when: \.downloadsEnabled) }
         downloads.onLiveActivityState = { [weak self] state in
@@ -471,7 +399,7 @@ final class IslandState: ObservableObject {
         }
         custom.onEvent = { [weak self] in self?.activities.show($0) }
         agentFeed.onTurnFinished = { [weak self] agent, count in
-            guard let self, !self.isPrivateContentLocked, !self.isShadeOpen, !self.isQuiet else { return }
+            guard let self, !self.isShadeOpen, !self.isQuiet else { return }
             let detail = count == 1 ? "1 tool used" : "\(count) tools used"
             self.activities.show(LiveActivity(id: "agents.\(agent.rawValue)", kind: .custom, symbol: agent.symbol,
                                               title: "\(agent.name) finished a turn", subtitle: detail,
@@ -694,22 +622,16 @@ final class IslandState: ObservableObject {
 
     // MARK: - Notification list
 
-    var isPrivateContentLocked: Bool {
-        if faceScan.isShieldActive { return true }
-        guard settings.faceScanEnabled, settings.faceScanPrivacyLock else { return false }
-        if settings.faceScanPrivacyRelockMinutes == 0 && !isShadeOpen { return true }
-        return !faceScan.isPrivacyUnlocked
-    }
-
-    var visibleBanner: NotchNotification? { isPrivateContentLocked ? nil : banner }
+    var visibleBanner: NotchNotification? { banner }
 
     var visibleRecent: [NotchNotification] {
-        guard !isPrivateContentLocked, settings.notificationsEnabled else { return [] }
+        guard settings.notificationsEnabled else { return [] }
         let muted = settings.mutedNotificationAppIDs
         return recent
             .filter {
                 !dismissed.contains($0.id)
                     && $0.date.timeIntervalSinceReferenceDate > notificationsClearedBefore
+                    && (settings.notificationsIncludeiPhone || !$0.isFromiPhone)
                     && !muted.contains($0.bundleID)
                     && !muted.contains($0.appName.lowercased())
             }
@@ -745,7 +667,7 @@ final class IslandState: ObservableObject {
     var bannerDuration: TimeInterval { max(2.5, settings.notificationBannerDuration) }
 
     var footerNotification: NotchNotification? {
-        guard !isPrivateContentLocked, settings.notificationsEnabled, let latest, !dismissed.contains(latest.id),
+        guard settings.notificationsEnabled, let latest, !dismissed.contains(latest.id),
               latest.date.timeIntervalSinceReferenceDate > notificationsClearedBefore,
               Date().timeIntervalSinceReferenceDate - latest.date.timeIntervalSinceReferenceDate < Self.recentLifetime else { return nil }
         return latest
@@ -796,7 +718,6 @@ final class IslandState: ObservableObject {
         l.mode = isSmartTilingVisible ? .smartTiling
                : isLauncherOpen ? .launcher
                : isShadeOpen ? .shade
-               : (isFaceScanVisible || faceScan.enrollmentScene != nil) ? .faceScan
                : isDragTargeted ? .expanded
                : securityAlert != nil ? .securityAlert
                : visibleBanner != nil ? .banner
@@ -883,10 +804,6 @@ final class IslandState: ObservableObject {
         helloTimer = nil
         guard isHelloVisible else { return }
         withAnimation(Motion.spring) { isHelloVisible = false }
-    }
-
-    func triggerFaceScan(reason: FaceScanReason = .manual) {
-        faceScan.startScan(reason: reason)
     }
 
     private func updateHint(mediaProblem: String?) {
@@ -989,6 +906,7 @@ final class IslandState: ObservableObject {
 
     private func present(_ note: NotchNotification) {
         guard settings.notificationsEnabled else { return }
+        guard settings.notificationsIncludeiPhone || !note.isFromiPhone else { return }
         let muted = settings.mutedNotificationAppIDs
         guard !muted.contains(note.bundleID), !muted.contains(note.appName.lowercased()) else { return }
 
@@ -1000,7 +918,7 @@ final class IslandState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.recentLifetime + 1) { [weak self] in
             self?.refreshLayout()
         }
-        guard !isPrivateContentLocked, !isShadeOpen, !isLauncherOpen, !isQuiet else { return }
+        guard !isShadeOpen, !isLauncherOpen, !isQuiet else { return }
 
         if settings.notificationSound {
             NSSound(named: "Pop")?.play()
@@ -1070,7 +988,6 @@ final class IslandState: ObservableObject {
     }
 
     func copyOTP(_ code: String, dismissBannerAfter: Bool = false) {
-        guard !isPrivateContentLocked else { return }
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(code, forType: .string)
@@ -1083,7 +1000,6 @@ final class IslandState: ObservableObject {
     }
 
     func openNotificationURL(_ url: URL, note: NotchNotification) {
-        guard !isPrivateContentLocked else { return }
         NSWorkspace.shared.open(url)
         dismiss(note)
         if banner?.id == note.id { dismissBanner() }
@@ -1133,7 +1049,7 @@ final class IslandState: ObservableObject {
 
     /// Shows a notification banner transiently under the notch without inserting synthetic previews into Inbox.
     private func presentBannerOnly(_ note: NotchNotification) {
-        guard !isPrivateContentLocked, settings.notificationsEnabled else { return }
+        guard settings.notificationsEnabled else { return }
         if settings.notificationSound {
             NSSound(named: "Pop")?.play()
         } else {
@@ -1153,7 +1069,6 @@ final class IslandState: ObservableObject {
     }
 
     func open(_ note: NotchNotification) {
-        guard !isPrivateContentLocked else { return }
         let targetURL = AppIconCache.url(for: note.bundleID)
             ?? (note.isFromiPhone ? AppIconCache.iPhoneMirroringAppURL : nil)
         if let url = targetURL {
@@ -1257,16 +1172,8 @@ final class IslandState: ObservableObject {
         withAnimation(Motion.quick) { isShadeOpen = false }
     }
 
-    /// Defer creating the note while the privacy gate is visible. Cancelling must leave no blank note.
     func createQuickNote(on displayID: CGDirectDisplayID? = nil) {
         openShade(on: displayID, tab: .notes)
-        newNoteRequested = true
-        createPendingNoteIfUnlocked()
-    }
-
-    func createPendingNoteIfUnlocked() {
-        guard newNoteRequested, isShadeOpen, shadeTab == .notes, !isPrivateContentLocked else { return }
-        newNoteRequested = false
         notes.create()
     }
 
@@ -1326,7 +1233,6 @@ final class IslandState: ObservableObject {
         case .file(let url):
             NSWorkspace.shared.open(url)
         case .clipboard(let item):
-            guard !isPrivateContentLocked else { return }
             clipboard.copy(item)
         case .action(let action):
             action.run()
@@ -1397,15 +1303,6 @@ final class IslandState: ObservableObject {
             QuickAction(id: "battery.test.low", title: "Test Low Battery Alert", symbol: "battery.25percent", keywords: ["battery", "low", "alert", "sound", "chime", "power", "test"]) { [weak self] in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self?.previewBatteryLowAlert() }
             },
-            QuickAction(id: "facescan.run", title: "Run Face Scan", symbol: "faceid", keywords: ["face", "scan", "faceid", "unlock", "verify", "camera", "biometric", "security"]) { [weak self] in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self?.triggerFaceScan(reason: .manual) }
-            },
-            QuickAction(id: "facescan.shield", title: "Lock with Dynamic Island (Privacy Shield · ⌃⌥L)", symbol: "lock.shield.fill", keywords: ["privacy", "shield", "lock", "face", "touchid", "security", "hide", "screen", "island"]) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) { FaceScanEngine.shared.activatePrivacyShield() }
-            },
-            QuickAction(id: "facescan.settings", title: "Face Scan Security Settings", symbol: "gearshape.fill", keywords: ["face", "scan", "faceid", "enroll", "privacy", "away", "lock", "settings", "security"]) {
-                SettingsWindowController.shared.show(tab: "faceScan")
-            },
             QuickAction(id: "security.scan.file", title: "Scan File for Virus / Threats…", symbol: "doc.badge.gearshape.fill", keywords: ["security", "virus", "malware", "scan", "file", "check", "threat", "safe", "trojan"]) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { SecurityShieldEngine.shared.pickAndScanFile() }
             },
@@ -1417,6 +1314,12 @@ final class IslandState: ObservableObject {
             },
             QuickAction(id: "security.settings", title: "Security Guard Settings", symbol: "shield.lefthalf.filled", keywords: ["security", "guard", "virus", "malware", "hack", "intrusion", "firewall", "settings"]) {
                 SettingsWindowController.shared.show(tab: "security")
+            },
+            QuickAction(id: "agents.settings", title: "Agents Settings (Codex · Claude · Gemini)", symbol: "sparkles", keywords: ["agents", "codex", "claude", "gemini", "hooks", "connect", "settings"]) {
+                SettingsWindowController.shared.show(tab: "agents")
+            },
+            QuickAction(id: "notifications.settings", title: "Notification Settings", symbol: "bell.badge.fill", keywords: ["notifications", "notification", "inbox", "banner", "otp", "iphone", "mute", "settings"]) {
+                SettingsWindowController.shared.show(tab: "notifications")
             },
             QuickAction(id: "updates.check", title: "Check for Updates", symbol: "arrow.down.circle.fill", keywords: ["update", "upgrade", "release", "version", "new"]) {
                 if let release = Updater.shared.newer {

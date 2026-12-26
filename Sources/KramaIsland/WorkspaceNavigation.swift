@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Stable shortcuts apply to both the five-icon dock and the full list of workspaces.
 enum ShadeTab: String, CaseIterable, Identifiable {
-    case home, music, calendar, shelf, agents, controls, notes, tasks, notifications, terminal
+    case home, music, calendar, shelf, agents, notifications, controls, notes, tasks, terminal
 
     var id: String { rawValue }
 
@@ -59,7 +59,7 @@ enum ShadeTab: String, CaseIterable, Identifiable {
 
     var isPrimary: Bool {
         switch self {
-        case .home, .music, .calendar, .shelf, .agents: return true
+        case .home, .music, .calendar, .shelf, .agents, .notifications: return true
         default: return false
         }
     }
