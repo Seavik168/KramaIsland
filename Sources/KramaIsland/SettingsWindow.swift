@@ -466,6 +466,21 @@ struct SettingsView: View {
             SettingToggleRow(symbol: "rectangle.bottomthird.inset.filled", tint: .indigo, title: "Compact dock",
                              subtitle: "Fit each panel to its contents. Find more tools under the ellipsis.",
                              isOn: $settings.compactDock)
+            if settings.compactDock {
+                SettingDivider()
+                SettingRow(symbol: "menubar.rectangle", tint: .indigo, title: "Dock style",
+                           subtitle: "When hidden, switch tabs from the ellipsis or with ⌘0–9.") {
+                    Picker("Dock style", selection: $settings.compactDockStyle) {
+                        Text("Icons").tag("icons")
+                        Text("Names").tag("labels")
+                        Text("Hidden").tag("hidden")
+                    }.labelsHidden().pickerStyle(.segmented).frame(width: 198)
+                }
+            }
+            SettingDivider()
+            SettingToggleRow(symbol: "keyboard", tint: .blue, title: "Global workspace keys",
+                             subtitle: "Use ⌃⌘0–9 from other apps when key interception is active. The numbers match the island menu.",
+                             isOn: $settings.globalWorkspaceKeys)
             SettingDivider()
             SettingToggleRow(symbol: "hand.draw", tint: .blue, title: "Swipe gestures",
                              subtitle: "Swipe sideways to switch dock tabs, skip tracks on the closed player or dismiss a banner.",
@@ -538,6 +553,15 @@ struct SettingsView: View {
                 }
             }
             .disabled(!settings.openOnHover)
+            SettingDivider()
+            SettingRow(symbol: "timer", tint: .teal, title: "Close delay",
+                       subtitle: "Time to keep the preview open after the pointer leaves") {
+                HStack(spacing: 8) {
+                    Slider(value: $settings.hoverCloseDelay, in: 0...2, step: 0.02).frame(width: 132)
+                    Text("\(Int((settings.hoverCloseDelay * 1000).rounded())) ms")
+                        .font(.system(size: 11.5)).monospacedDigit().frame(width: 54, alignment: .trailing)
+                }
+            }.disabled(!settings.openOnHover)
             SettingDivider()
             SettingToggleRow(
                 symbol: "rectangle.on.rectangle.angled", tint: .secondary,
@@ -734,6 +758,10 @@ struct SettingsView: View {
             )
             if settings.volumeHUDEnabled {
                 SettingDivider()
+                SettingToggleRow(symbol: "slider.horizontal.3", tint: .cyan, title: "Compact indicators",
+                                 subtitle: "Show only the icon, bar and value for volume and brightness",
+                                 isOn: $settings.minimalIndicators)
+                SettingDivider()
                 SettingRow(
                     symbol: "eye.slash.fill", tint: .secondary,
                     title: "Replace native volume popup",
@@ -755,6 +783,12 @@ struct SettingsView: View {
                             .toggleStyle(.switch)
                             .controlSize(.small)
                     }
+                }
+                if settings.replaceSystemVolumeHUD {
+                    SettingDivider()
+                    SettingToggleRow(symbol: "sun.max.fill", tint: .orange, title: "Brightness keys",
+                                     subtitle: "Use the island on supported displays. Requires key interception.",
+                                     isOn: $settings.brightnessHUD)
                 }
                 SettingDivider()
                 SettingToggleRow(
@@ -886,6 +920,21 @@ struct SettingsView: View {
                 subtitle: "Apple Music, Spotify, VLC, YouTube, and browser media",
                 isOn: $settings.mediaEnabled
             )
+            if settings.mediaEnabled {
+                if #available(macOS 14.2, *) {
+                    SettingDivider()
+                    SettingToggleRow(symbol: "waveform", tint: .pink, title: "Real-time audio spectrum",
+                                     subtitle: "Use System Audio Recording for live bars during playback. No audio is saved.",
+                                     isOn: $settings.realSpectrum)
+                }
+                SettingDivider()
+                SettingToggleRow(symbol: "macwindow", tint: .pink, title: "Hide when player is in front",
+                                 subtitle: "Keep the closed island clear while using the source app.",
+                                 isOn: $settings.hidePlayerInFront)
+                SettingDivider()
+                SettingToggleRow(symbol: "pause.circle", tint: .pink, title: "Hide paused media",
+                                 subtitle: "Resume from Home or Music.", isOn: $settings.hidePausedPlayer)
+            }
             SettingDivider()
             SettingToggleRow(
                 symbol: "airpodspro", tint: .cyan,
@@ -1546,7 +1595,7 @@ struct SettingsView: View {
                         let alert = NSAlert()
                         alert.alertStyle = .warning
                         alert.messageText = "Delete notes, tasks and history?"
-                        alert.informativeText = "This clears Quick Notes, tasks, clipboard history, alerts, agent activity, launcher recents and pinned Shelf references. Files on the Shelf stay on disk."
+                        alert.informativeText = "This clears Quick Notes, tasks, clipboard history, alerts, agent activity, launcher recents, imported lyrics, pinned Shortcuts and Shelf references. Pocket copies and original files stay on disk."
                         alert.addButton(withTitle: "Cancel")
                         alert.addButton(withTitle: "Delete Data").hasDestructiveAction = true
                         guard alert.runModal() == .alertSecondButtonReturn else { return }

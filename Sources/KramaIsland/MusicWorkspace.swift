@@ -5,6 +5,14 @@ struct MusicWorkspace: View {
     @ObservedObject var controller: MediaController
 
     var body: some View {
+        VStack(spacing: 7) {
+            player
+            PlayerTools(media: media, controller: controller, volume: .shared)
+                .padding(.horizontal, 8)
+        }
+    }
+
+    @ViewBuilder private var player: some View {
         if let media {
             VStack(spacing: 12) {
                 HStack(spacing: 16) {

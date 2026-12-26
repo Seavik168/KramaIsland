@@ -147,7 +147,7 @@ final class CalendarModule: ObservableObject {
             .sorted { $0.startDate < $1.startDate }
             .map { event in
                 AgendaEvent(
-                    id: event.eventIdentifier ?? "\(event.startDate.timeIntervalSince1970)-\(event.title ?? "")",
+                    id: (event.eventIdentifier ?? event.title ?? "event") + "-\(event.startDate.timeIntervalSince1970)",
                     title: event.title ?? "Event",
                     start: event.startDate,
                     end: event.endDate,
@@ -160,21 +160,40 @@ final class CalendarModule: ObservableObject {
     }
 
     func events(on date: Date) -> [AgendaEvent] {
-        monthEvents.filter { Calendar.current.isDate($0.start, inSameDayAs: date) }
+        guard let day = Calendar.current.dateInterval(of: .day, for: date) else { return [] }
+        return monthEvents.filter { $0.start < day.end && ($0.end > day.start || $0.start >= day.start) }
+    }
+
+    func addEvent(title: String, start: Date, minutes: Int, location: String) throws {
+        guard !isDemoMode, isAuthorized, let calendar = store.defaultCalendarForNewEvents,
+              calendar.allowsContentModifications, minutes > 0, !title.isEmpty else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        let event = EKEvent(eventStore: store)
+        event.calendar = calendar
+        event.title = title
+        event.startDate = start
+        event.endDate = start.addingTimeInterval(Double(minutes) * 60)
+        if !location.isEmpty { event.location = location }
+        try store.save(event, span: .thisEvent)
+        loadMonth(containing: start)
+        refresh()
     }
 
     private static let linkPattern = try! NSRegularExpression(
-        pattern: #"https?://[^\s<>"')\]]+"#, options: [])
+        pattern: #"https?://[^\s<>"')\]]+"#, options: .caseInsensitive)
     private static let meetingHosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com",
                                        "webex.com", "whereby.com", "gotomeeting.com", "facetime.apple.com",
-                                       "around.co", "meet.jit.si", "slack.com/huddle"]
+                                       "around.co", "meet.jit.si"]
 
     static func joinLink(in texts: [String?]) -> URL? {
         for text in texts.compactMap({ $0 }) {
             let ns = text as NSString
             for m in linkPattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
                 let s = ns.substring(with: m.range)
-                if meetingHosts.contains(where: { s.contains($0) }), let url = URL(string: s) { return url }
+                guard let url = URL(string: s), let host = url.host?.lowercased(), url.user == nil else { continue }
+                if meetingHosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return url }
+                if (host == "slack.com" || host.hasSuffix(".slack.com")) && url.path.hasPrefix("/huddle") { return url }
             }
         }
         return nil
@@ -281,6 +300,7 @@ struct CalendarWorkspace: View {
     @State private var displayedMonth = Calendar.current.startOfDay(for: Date())
     @State private var selectedDate = Calendar.current.startOfDay(for: Date())
     @State private var showsWeek: Bool
+    @State private var addingEvent = false
 
     init(module: CalendarModule, isHorizontal: Bool) {
         self.module = module
@@ -322,7 +342,15 @@ struct CalendarWorkspace: View {
 
     var body: some View {
         Group {
-            if isHorizontal {
+            if addingEvent {
+                CalendarDraft(date: selectedDate, module: module) { date in
+                    if let date {
+                        selectedDate = date
+                        displayedMonth = date
+                    }
+                    addingEvent = false
+                }
+            } else if isHorizontal {
                 HStack(alignment: .top, spacing: 20) {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 5) {
@@ -332,6 +360,7 @@ struct CalendarWorkspace: View {
                             Text("W\(Calendar.current.component(.weekOfYear, from: selectedDate))")
                                 .foregroundStyle(UI.semanticCritical.opacity(0.8))
                             Spacer()
+                            addButton
                             toolButton("arrow.up.forward.app", help: "Open Calendar", action: openCalendar)
                                 .contextMenu { Button("Calendar permissions") { PrivacyPane.open(PrivacyPane.calendars) } }
                         }.font(UI.title(13)).monospacedDigit()
@@ -392,6 +421,12 @@ struct CalendarWorkspace: View {
         }
     }
 
+    @ViewBuilder private var addButton: some View {
+        if module.isAuthorized {
+            toolButton("plus", help: "Add calendar event") { addingEvent = true }
+        }
+    }
+
     private var toolbar: some View {
         HStack(spacing: 7) {
             Text(displayedMonth.formatted(.dateTime.month(.abbreviated).year()))
@@ -412,6 +447,7 @@ struct CalendarWorkspace: View {
                        help: showsWeek ? "Show full month" : "Show week") { showsWeek.toggle() }
             toolButton("chevron.left", help: showsWeek ? "Previous week" : "Previous month") { move(by: -1) }
             toolButton("chevron.right", help: showsWeek ? "Next week" : "Next month") { move(by: 1) }
+            addButton
             toolButton("arrow.up.forward.app", help: "Open Calendar", action: openCalendar)
                 .contextMenu {
                     Button("Calendar permissions") { PrivacyPane.open(PrivacyPane.calendars) }
@@ -445,7 +481,7 @@ struct CalendarWorkspace: View {
         let calendar = Calendar.current
         let selected = calendar.isDate(date, inSameDayAs: selectedDate)
         let today = calendar.isDateInToday(date)
-        let hasEvents = module.monthEvents.contains { calendar.isDate($0.start, inSameDayAs: date) }
+        let hasEvents = !module.events(on: date).isEmpty
         let inMonth = calendar.isDate(date, equalTo: displayedMonth, toGranularity: .month)
 
         return Button {
@@ -634,5 +670,53 @@ private extension Array where Element == String {
         guard !isEmpty else { return self }
         let pivot = ((index % count) + count) % count
         return Array(self[pivot...]) + Array(self[..<pivot])
+    }
+}
+
+private struct CalendarDraft: View {
+    @State private var title = ""
+    @State private var location = ""
+    @State private var start: Date
+    @State private var duration = 30
+    @State private var failure: String?
+    @FocusState private var typing: Bool
+    let module: CalendarModule
+    let close: (Date?) -> Void
+
+    init(date: Date, module: CalendarModule, close: @escaping (Date?) -> Void) {
+        self.module = module
+        self.close = close
+        let calendar = Calendar.current
+        let morning = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: date)
+        let next = calendar.nextDate(after: Date(), matching: DateComponents(minute: 0), matchingPolicy: .nextTime)
+        _start = State(initialValue: (calendar.isDateInToday(date) ? next : morning) ?? date)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("New event").font(UI.title(14))
+                Spacer()
+                PillButton(title: "Cancel", small: true) { close(nil) }
+                PillButton(title: "Save", prominent: true, small: true) {
+                    do {
+                        try module.addEvent(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                                            start: start, minutes: duration, location: location)
+                        close(start)
+                    } catch { failure = error.localizedDescription }
+                }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            TextField("Event name", text: $title).focused($typing)
+            TextField("Location or meeting link", text: $location)
+            HStack {
+                DatePicker("Start", selection: $start).labelsHidden().datePickerStyle(.field)
+                Spacer()
+                Picker("Length", selection: $duration) {
+                    ForEach([15, 30, 45, 60, 90, 120], id: \.self) { Text("\($0) min").tag($0) }
+                }.labelsHidden().frame(width: 82)
+            }.controlSize(.small)
+            Text(failure ?? "Saves to your default calendar.").font(UI.caption(11))
+                .foregroundStyle(failure == nil ? UI.secondaryText : UI.warning)
+        }.textFieldStyle(.roundedBorder).islandCard(padding: 12).onAppear { typing = true }
     }
 }

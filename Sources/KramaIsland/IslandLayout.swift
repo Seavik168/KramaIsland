@@ -40,12 +40,13 @@ struct IslandLayout: Equatable {
     static let nonNotchCompactWidth: CGFloat = 236
     static let defaultShadeWidth: CGFloat = 1024
     var workspace: ShadeTab?
+    var dockHidden = false
     var dockSpacing: CGFloat { workspace == nil ? Self.dockGap : 12 }
     var dockBarHeight: CGFloat { workspace == nil ? Self.dockHeight : 32 }
     static let dockHeight: CGFloat = 34
     static let dockGap: CGFloat = 7
     var hasDock: Bool { mode == .shade || (mode == .expanded && previewWidgets) }
-    var dockInset: CGFloat { hasDock ? dockBarHeight + dockSpacing : 0 }
+    var dockInset: CGFloat { hasDock && !dockHidden ? dockBarHeight + dockSpacing : 0 }
 
     /// Let clicks beside the detached dock pass through to the desktop.
     func hitWidth(_ width: CGFloat, height: CGFloat, distanceFromTop: CGFloat, dockWidth: CGFloat? = nil) -> CGFloat {

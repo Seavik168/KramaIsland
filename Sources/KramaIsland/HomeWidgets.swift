@@ -12,6 +12,10 @@ extension HomeWidget {
         case .notes: return .blue
         case .shelf: return .indigo
         case .sound: return UI.secondaryText
+        case .shortcuts: return .indigo
+        case .mirror: return .cyan
+        case .clipboard: return .orange
+        case .messages: return UI.success
         }
     }
 }
@@ -89,13 +93,24 @@ struct HomeGrid: View {
                       open: { open(.notes) }, activate: { open(.home) })
         case .shelf:
             HomeShelf(shelf: state.shelf) { open(.shelf) }
+        case .shortcuts:
+            HomeShortcuts(locked: state.isPrivateContentLocked, unlock: { open(.tasks) })
+        case .mirror:
+            HomeMirror()
+        case .clipboard:
+            HomeClipboard(clipboard: state.clipboard, locked: state.isPrivateContentLocked) { open(.shelf) }
+        case .messages:
+            HomeMessages(state: state) {
+                state.selectedNotificationCategory = .message
+                open(.notifications)
+            }
         case .sound:
             HomeSound(volume: state.volume) { open(.controls) }
         }
     }
 }
 
-private struct WidgetHeading: View {
+struct WidgetHeading: View {
     let widget: HomeWidget
     let open: () -> Void
 
@@ -125,6 +140,11 @@ private struct HomePlayer: View {
                 if let media {
                     Button(action: controller.openPlayer) {
                         ArtworkView(image: media.artwork, size: size, radius: 13, fallbackIcon: media.icon)
+                            .overlay(alignment: .bottomTrailing) {
+                                if AppSettings.shared.realSpectrum && media.isPlaying {
+                                    LevelMeter(playing: true).padding(4).background(.black.opacity(0.65), in: Capsule()).padding(4)
+                                }
+                            }
                             .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.white.opacity(0.14), lineWidth: 0.6))
                     }
                     .buttonStyle(.plain)

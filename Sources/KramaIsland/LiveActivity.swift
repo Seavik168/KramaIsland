@@ -126,6 +126,7 @@ final class ActivityCenter: ObservableObject {
 /// The compact HUD drawn under the notch for a live activity.
 struct ActivityHUD: View {
     let activity: LiveActivity
+    @AppStorage("minimalIndicators") private var minimalIndicators = false
 
     private var isUpdateAlert: Bool {
         activity.kind == .update && activity.id == "update"
@@ -151,6 +152,17 @@ struct ActivityHUD: View {
             .help(activity.subtitle)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(activity.title), \(percent) percent. \(activity.subtitle)")
+        } else if minimalIndicators, activity.id == "display.brightness", let progress = activity.progress {
+            HStack(spacing: 11) {
+                IconBadge(symbol: activity.symbol, tint: activity.tint, size: 30)
+                TrackBar(fraction: progress, tint: activity.tint, height: 6)
+                Text(activity.subtitle).font(UI.numeral(13)).monospacedDigit()
+                    .contentTransition(.numericText())
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(activity.title) \(activity.subtitle)")
         } else {
             standardHUD
         }
@@ -189,7 +201,14 @@ struct ActivityHUD: View {
                         .foregroundStyle(UI.secondaryText)
                 }
             }
-            if isUpdateAlert {
+            if activity.id == "timer.done" {
+                PillButton(title: "Repeat", symbol: "repeat", small: true) {
+                    ActivityCenter.shared.dismiss(id: activity.id)
+                    guard let timer = IslandState.shared?.timer, !timer.isActive else { return }
+                    timer.start(minutes: timer.lastMinutes)
+                }
+                IconButton(symbol: "xmark", size: 22, help: "Stop") { ActivityCenter.shared.dismiss(id: activity.id) }
+            } else if isUpdateAlert {
                 HStack(spacing: 6) {
                     PillButton(title: "Update", symbol: "arrow.down.circle.fill", prominent: true, small: true,
                                help: "Download and install the latest KramaIsland update") {

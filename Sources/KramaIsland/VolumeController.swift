@@ -577,7 +577,8 @@ final class VolumeController: ObservableObject {
         let data1 = nsEvent.data1
         let keyCode = (data1 & 0xFFFF0000) >> 16
         // NX_KEYTYPE_SOUND_UP = 0, NX_KEYTYPE_SOUND_DOWN = 1, NX_KEYTYPE_MUTE = 7
-        guard keyCode == 0 || keyCode == 1 || keyCode == 7 else { return false }
+        let brightness = (keyCode == 2 || keyCode == 3) && AppSettings.shared.brightnessHUD
+        guard brightness || keyCode == 0 || keyCode == 1 || keyCode == 7 else { return false }
 
         let flags = event.flags
         // Preserve Cmd/Ctrl shortcuts and Option-alone (macOS opens Sound Settings).
@@ -590,6 +591,21 @@ final class VolumeController: ObservableObject {
         let keyState = (keyFlags & 0xFF00) >> 8   // 0xA = down, 0xB = up
         let isRepeat = (keyFlags & 0x1) != 0
 
+        if brightness {
+            let display = DisplayBrightnessController.shared
+            guard display.isSupported, IslandState.shared?.isQuiet == false else { return false }
+            if keyState == 0xB { return true }
+            guard keyState == 0xA else { return false }
+            display.refresh()
+            guard display.isSupported else { return false }
+            let step: Double = option && shift ? 1.0 / 64 : 1.0 / 16
+            guard display.setBrightness(display.brightness + (keyCode == 2 ? step : -step)) else { return false }
+            let value = display.brightness
+            ActivityCenter.shared.show(LiveActivity(id: "display.brightness", kind: .volume, symbol: "sun.max.fill",
+                title: "Brightness", subtitle: value.formatted(.percent.precision(.fractionLength(0))),
+                progress: value, tint: .yellow, duration: 1.4))
+            return true
+        }
         if keyState == 0xA {
             let fine = option && shift
             if keyCode == 0 {
@@ -1218,31 +1234,15 @@ struct VolumeHUDView: View {
             .help(volume.isMuted ? "Unmute" : "Mute")
 
             // Output caption, percentage, and interactive smooth track
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 5) {
-                    Image(systemName: volume.deviceSymbol)
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(UI.secondaryText)
-                    Text(volume.deviceName)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.86))
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(statusReadout)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(isMutedState && volume.isControlSupported ? UI.danger : .white.opacity(0.92))
-                        .contentTransition(.numericText())
-                        .animation(.easeOut(duration: 0.12), value: percent)
-                }
-
-                if volume.isControlSupported {
-                    interactiveTrack
-                } else {
-                    Text("Volume controlled by output device")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(UI.secondaryText)
-                }
+            if settings.minimalIndicators && volume.isControlSupported {
+                interactiveTrack
+                    .help(volume.deviceName)
+                Text(statusReadout)
+                    .font(UI.numeral(13)).monospacedDigit()
+                    .contentTransition(.numericText())
+                    .accessibilityLabel("Volume \(statusReadout)")
+            } else {
+                labeledTrack
             }
         }
         .foregroundStyle(.white)
@@ -1261,6 +1261,35 @@ struct VolumeHUDView: View {
                     bumpOffset = 0
                     bumpStretch = 1.0
                 }
+            }
+        }
+    }
+
+    private var labeledTrack: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 5) {
+                Image(systemName: volume.deviceSymbol)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(UI.secondaryText)
+                Text(volume.deviceName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.86))
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text(statusReadout)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(isMutedState && volume.isControlSupported ? UI.danger : .white.opacity(0.92))
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.12), value: percent)
+            }
+
+            if volume.isControlSupported {
+                interactiveTrack
+            } else {
+                Text("Volume controlled by output device")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(UI.secondaryText)
             }
         }
     }

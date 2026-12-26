@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import QuickLook
 import UniformTypeIdentifiers
 
 // MARK: - Zero-Delay AirDrop Manager
@@ -183,6 +184,7 @@ final class AirDropManager: NSObject, NSSharingServiceDelegate {
 
 /// Files parked on the notch: drag them in, drag them out later, or AirDrop them instantly.
 final class ShelfStore: ObservableObject {
+    let jobs = ShelfJobs()
     @Published private(set) var items: [URL] = []
     @Published private(set) var pinned: Set<URL> = []
     private static let ioQueue = DispatchQueue(label: "KramaIsland.shelfIO", qos: .userInitiated)
@@ -554,6 +556,7 @@ struct ShelfStrip: View {
                     .padding(.vertical, 1)
                 }
             }
+            ShelfActions(shelf: shelf, jobs: shelf.jobs)
         }
         .foregroundStyle(UI.primaryText)
         .islandCard(padding: UI.cardPadding)
@@ -574,6 +577,7 @@ struct ShelfStrip: View {
 private struct ShelfFileTile: View {
     @ObservedObject var shelf: ShelfStore
     @State private var missing = false
+    @State private var preview: URL?
     private var pinned: Bool { shelf.pinned.contains(url) }
     let url: URL
     let showAirDrop: Bool
@@ -647,6 +651,7 @@ private struct ShelfFileTile: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .animation(UI.smoothTransition, value: hovering)
+        .quickLookPreview($preview)
         .onDrag { NSItemProvider(object: url as NSURL) }
         .task(id: url) {
             let path = url.path
@@ -664,6 +669,29 @@ private struct ShelfFileTile: View {
             if missing {
                 Button("Locate…", action: locate)
             } else {
+                Button("Quick Look") { preview = url }
+                if let state = IslandState.shared, !state.isPrivateContentLocked,
+                   !state.settings.pinnedShortcuts.isEmpty {
+                    Menu("Run Shortcut with File") {
+                        ForEach(state.settings.pinnedShortcuts, id: \.self) { name in
+                            Button(name) {
+                                guard !state.isPrivateContentLocked else { return }
+                                shelf.jobs.runShortcut(name, file: url)
+                            }
+                            .disabled(shelf.jobs.busy)
+                        }
+                    }
+                }
+                Button("Copy file") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.writeObjects([url as NSURL])
+                }
+                Menu("Save to Pocket") {
+                    ForEach(ShelfAction.available(for: url)) { action in
+                        Button(action.rawValue) { shelf.jobs.start(action, files: [url], shelf: shelf) }
+                    }
+                }
+                .disabled(shelf.jobs.busy)
                 if showAirDrop { Button("AirDrop…", action: onAirDrop) }
                 Button("Open") { NSWorkspace.shared.open(url) }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -736,6 +764,7 @@ struct FileTray<Extras: View>: View {
                 return true
             }
             .animation(Motion.quick, value: targeted)
+            ShelfActions(shelf: shelf, jobs: shelf.jobs)
             if showExtras { extras().transition(.workspaceReveal) }
         }
     }
@@ -753,6 +782,8 @@ struct FileTray<Extras: View>: View {
                         Button("AirDrop all…") { share(shelf.items) }
                         Button("Open AirDrop in Finder") { close(); AirDropManager.shared.openAirDropWindow() }
                     }
+                    Button("Copy all to Pocket") { shelf.jobs.start(.keep, files: shelf.items, shelf: shelf) }
+                        .disabled(shelf.jobs.busy)
                     Button("Clear unpinned files") { shelf.clearTemporary() }
                         .disabled(shelf.pinned.count == shelf.items.count)
                 } label: {

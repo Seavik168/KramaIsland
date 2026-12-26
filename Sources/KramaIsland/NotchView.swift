@@ -261,7 +261,7 @@ struct NotchView: View {
                 } else {
                     Color.clear.frame(height: layout.compactHeight(g))
                 }
-                if state.activeDisplayID == displayID, state.mediaHover == .artwork, let media = state.media {
+                if state.activeDisplayID == displayID, state.mediaHover == .artwork, let media = state.compactMedia {
                     TrackCaption(media: media)
                         .padding(.horizontal, 11).padding(.bottom, 8)
                         .transition(.workspaceReveal)
@@ -639,7 +639,7 @@ struct CompactEars: View {
     }
 
     @ViewBuilder private var nonNotchCenter: some View {
-        if let media = state.media {
+        if let media = state.compactMedia {
             Text(media.title.isEmpty ? media.platformName : media.title)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white.opacity(media.isPlaying ? 0.94 : 0.65))
@@ -648,7 +648,7 @@ struct CompactEars: View {
             Text(sticky.title)
                 .font(.system(size: 11, weight: .semibold))
                 .lineLimit(1)
-        } else if timer.isActive {
+        } else if timer.isRunning {
             Text("Timer")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(UI.timer)
@@ -677,7 +677,7 @@ struct CompactEars: View {
     }
 
     @ViewBuilder private var leftEar: some View {
-        if let media = state.media {
+        if let media = state.compactMedia {
             let artSize: CGFloat = geo.hasNotch ? 20 : 18
             ZStack(alignment: .bottomTrailing) {
                 ArtworkView(image: media.artwork, size: artSize, radius: 5, fallbackIcon: media.icon)
@@ -696,7 +696,7 @@ struct CompactEars: View {
             } else {
                 earGlyph(sticky.symbol, sticky.tint)
             }
-        } else if timer.isActive {
+        } else if timer.isRunning {
             TimerRing(progress: timer.progress, size: 16, lineWidth: 2.5)
         } else if status.focusName != nil {
             earGlyph("moon.fill", UI.focus)
@@ -710,7 +710,7 @@ struct CompactEars: View {
     }
 
     @ViewBuilder private var rightEar: some View {
-        if let media = state.media {
+        if let media = state.compactMedia {
             if state.mediaHover == .playback && geo.displayID == state.activeDisplayID {
                 Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 13, weight: .semibold))
@@ -723,7 +723,7 @@ struct CompactEars: View {
         } else if let sticky = state.stickyActivity {
             ActivityRing(progress: sticky.progress, tint: sticky.tint, size: 16)
                 .help(sticky.title + (sticky.subtitle.isEmpty ? "" : " · " + sticky.subtitle))
-        } else if timer.isActive {
+        } else if timer.isRunning {
             Text(timer.display)
                 .font(UI.numeral(9.5))
                 .foregroundStyle(UI.timer)

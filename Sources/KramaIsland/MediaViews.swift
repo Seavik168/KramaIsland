@@ -81,14 +81,19 @@ struct LevelMeter: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let playing: Bool
     var tint: Color = .white
+    @State private var subscriber = UUID()
+    @AppStorage("realSpectrum") private var realSpectrum = false
+    private var live: Bool { realSpectrum && playing && !reduceMotion }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing || reduceMotion)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
+            let bands = live ? PlaybackSpectrum.shared.read() : nil
             HStack(alignment: .center, spacing: 2) {
                 ForEach(0..<4, id: \.self) { i in
                     let phase = t * (2.6 + Double(i) * 0.7) + Double(i) * 1.3
-                    let h: CGFloat = playing ? 4 + 10 * CGFloat(0.5 + 0.5 * sin(phase)) : 3
+                    let fraction = bands.map { Double($0[i]) } ?? (0.5 + 0.5 * sin(phase))
+                    let h: CGFloat = playing ? 4 + 10 * CGFloat(fraction) : 3
                     Capsule()
                         .fill(tint.opacity(playing ? 1 : 0.5))
                         .frame(width: 3, height: h)
@@ -96,6 +101,9 @@ struct LevelMeter: View {
             }
             .frame(height: 14)
         }
+        .onAppear { PlaybackSpectrum.shared.update(subscriber, active: live) }
+        .onChange(of: live) { PlaybackSpectrum.shared.update(subscriber, active: $0) }
+        .onDisappear { PlaybackSpectrum.shared.update(subscriber, active: false) }
     }
 }
 

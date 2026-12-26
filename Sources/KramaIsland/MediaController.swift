@@ -149,6 +149,7 @@ struct NowPlaying: Equatable {
 /// stream started playing most recently, audible before muted; when nothing plays it stays on the
 /// stream it was showing. Picking a chip in the card pins that stream until a new one starts.
 final class MediaController: ObservableObject {
+    @Published var lyrics: [String: LyricSheet] = [:]
     @Published private(set) var nowPlaying: NowPlaying?
     /// Every stream found on the last poll, in player order; the cards list them for switching.
     @Published private(set) var sources: [NowPlaying] = []
@@ -324,6 +325,57 @@ final class MediaController: ObservableObject {
         default:
             return nil
         }
+    }
+
+    // These requests are made only after selecting the corresponding playback tool.
+    func playerVolume(_ player: NowPlaying.Player, completion: @escaping (Double?) -> Void) {
+        guard [.music, .spotify, .vlc].contains(player) else { return completion(nil) }
+        queue.async { [self] in
+            let property = player == .vlc ? "audio volume" : "sound volume"
+            let source = "tell application id \"\(player.bundleID)\" to get \(property)"
+            let result = run(source, cacheKey: nil, player: player)
+            let value = result.map { min(1, max(0, Double($0.int32Value) / (player == .vlc ? 256 : 100))) }
+            DispatchQueue.main.async { completion(value) }
+        }
+    }
+
+    func setPlayerVolume(_ value: Double, player: NowPlaying.Player) {
+        guard [.music, .spotify, .vlc].contains(player), value.isFinite else { return }
+        let property = player == .vlc ? "audio volume" : "sound volume"
+        let percent = Int((min(1, max(0, value)) * (player == .vlc ? 256 : 100)).rounded())
+        send("set \(property) to \(percent)", to: player, cache: false)
+    }
+
+    func playlist(completion: @escaping ([PlaylistEntry]) -> Void) {
+        let script = """
+        tell application id "com.apple.Music"
+            set upcoming to {}
+            set idx to index of current track
+            set songCount to count of tracks of current playlist
+            repeat with n from (idx + 1) to (idx + 5)
+                if n > songCount then exit repeat
+                set t to track n of current playlist
+                set end of upcoming to {n as integer, name of t, artist of t}
+            end repeat
+            return upcoming
+        end tell
+        """
+        queue.async { [self] in
+            var rows: [PlaylistEntry] = []
+            if let list = run(script, cacheKey: "playlist", player: .music) {
+                for i in 0..<list.numberOfItems {
+                    guard let item = list.atIndex(i + 1), let index = item.atIndex(1)?.int32Value,
+                          let name = item.atIndex(2)?.stringValue else { continue }
+                    rows.append(PlaylistEntry(id: Int(index), title: name, artist: item.atIndex(3)?.stringValue ?? ""))
+                }
+            }
+            DispatchQueue.main.async { [rows] in completion(rows) }
+        }
+    }
+
+    func playPlaylistTrack(_ index: Int) {
+        guard index > 0, nowPlaying?.player.bundleID == NowPlaying.Player.music.bundleID else { return }
+        send("play track \(index) of current playlist", to: .music, cache: false)
     }
 
     private func send(_ verb: String, to player: NowPlaying.Player, cache: Bool = true) {

@@ -8,6 +8,9 @@ let package = Package(
         // Loaded by /usr/bin/perl, not by the app: see Sources/MediaRemoteAdapter/adapter.m.
         .library(name: "MediaRemoteAdapter", type: .dynamic, targets: ["MediaRemoteAdapter"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.99.6"),
+    ],
     targets: [
         .target(
             name: "MediaRemoteAdapter",
@@ -22,7 +25,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "KramaIsland",
-            dependencies: ["KramaIslandInfoPlist"],
+            dependencies: ["KramaIslandInfoPlist", .product(name: "SwiftTerm", package: "SwiftTerm")],
             path: "Sources/KramaIsland",
             linkerSettings: [
                 .linkedFramework("AudioToolbox"),

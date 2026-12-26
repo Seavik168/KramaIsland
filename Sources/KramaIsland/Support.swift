@@ -66,10 +66,19 @@ final class AppSettings: ObservableObject {
     @Pref("lastHelloBootTime", 0) var lastHelloBootTime: Int                 // kern.boottime when "hello" last played
     @Pref("openOnHover", true) var openOnHover: Bool
     @Pref("hoverDelay", 0.03) var hoverDelay: Double
+    @Pref("hoverCloseDelay", 0.12) var hoverCloseDelay: Double
+    @Pref("compactDockStyle", "icons") var compactDockStyle: String
+    @Pref("hidePlayerInFront", false) var hidePlayerInFront: Bool
+    @Pref("realSpectrum", false) var realSpectrum: Bool
+    @Pref("hidePausedPlayer", false) var hidePausedPlayer: Bool
+    @Pref("brightnessHUD", false) var brightnessHUD: Bool
+    @Pref("minimalIndicators", false) var minimalIndicators: Bool
     @Pref("shadeStartTab", "home") var shadeStartTab: String
     @Pref("compactDock", true) var compactDock: Bool
+    @Pref("globalWorkspaceKeys", false) var globalWorkspaceKeys: Bool
     @Pref("workspaceSwipes", true) var workspaceSwipes: Bool
     @Pref("showWidgetsOnHover", true) var showWidgetsOnHover: Bool
+    @Pref("pinnedShortcuts", [String]()) var pinnedShortcuts: [String]
     @Pref("homeWidgetOrder", HomeWidget.defaults.map(\.rawValue)) var homeWidgetOrder: [String]
     @Pref("haptics", true) var haptics: Bool
     @Pref("sounds", false) var sounds: Bool

@@ -18,6 +18,7 @@ final class TimerEngine: ObservableObject {
         didSet { UserDefaults.standard.set(chimeEnabled, forKey: "timerChimeEnabled") }
     }
 
+    private(set) var lastMinutes = 0
     var onFinished: (() -> Void)?
     var onActivityChange: (_ newTimer: Bool) -> Void = { _ in }
     let presets = [5, 10, 15, 25, 45]
@@ -40,6 +41,7 @@ final class TimerEngine: ObservableObject {
         guard minutes > 0 else { return }
         showStopwatch = false
         ticker?.invalidate()
+        lastMinutes = minutes
         total = TimeInterval(minutes) * 60
         remaining = max(1, total - alreadyElapsed)
         resume(newTimer: true)

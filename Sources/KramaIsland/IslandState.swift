@@ -47,6 +47,12 @@ final class IslandState: ObservableObject {
     @Published private(set) var apps: [AppEntry] = []
 
     // Media, notifications, activities
+    private var foregroundID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    var compactMedia: NowPlaying? {
+        guard let media, !(settings.hidePausedPlayer && !media.isPlaying),
+              !(settings.hidePlayerInFront && foregroundID == media.player.bundleID) else { return nil }
+        return media
+    }
     @Published private(set) var media: NowPlaying? { didSet { refreshLayout() } }
     @Published private(set) var banner: NotchNotification? { didSet { refreshLayout() } }
     @Published private(set) var bannerQueueCount = 0
@@ -194,6 +200,7 @@ final class IslandState: ObservableObject {
             l.mode = ears ? .compact : .collapsed
         }
         if l.hasDock && settings.compactDock {
+            l.dockHidden = settings.compactDockStyle == "hidden"
             l.workspace = l.mode == .expanded || !shadeTab.isAvailable(in: settings) ? .home : shadeTab
         }
         return l
@@ -294,6 +301,16 @@ final class IslandState: ObservableObject {
                 self?.objectWillChange.send()
             }
             .store(in: &cancellables)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] note in
+                guard let self else { return }
+                self.foregroundID = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                if self.settings.hidePlayerInFront {
+                    self.refreshLayout()
+                    self.objectWillChange.send()
+                }
+            }.store(in: &cancellables)
         mediaController.$nowPlaying
             .receive(on: DispatchQueue.main)
             .sink { [weak self] np in
@@ -363,17 +380,19 @@ final class IslandState: ObservableObject {
             }
             .store(in: &cancellables)
 
-        timer.$total
+        timer.$isRunning
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] total in self?.timerActive = total > 0 }
+            .sink { [weak self] running in self?.timerActive = running }
             .store(in: &cancellables)
         timer.onActivityChange = { [weak self] newTimer in
+            if newTimer { self?.activities.dismiss(id: "timer.done") }
             self?.syncTimerActivity(newTimer: newTimer)
         }
         timer.onFinished = { [weak self] in
-            self?.activities.show(LiveActivity(id: "timer.done", kind: .timer, symbol: "timer",
-                                               title: "Timer finished", subtitle: "", progress: nil,
-                                               tint: UI.timer, duration: 8))
+            guard let self else { return }
+            self.activities.show(LiveActivity(id: "timer.done", kind: .timer, symbol: "timer",
+                                               title: "Timer finished", subtitle: "\(self.timer.lastMinutes) min", progress: nil,
+                                               tint: UI.timer, duration: 60))
         }
 
         Publishers.CombineLatest3(status.$micInUse, status.$cameraInUse, status.$focusName)
@@ -454,9 +473,9 @@ final class IslandState: ObservableObject {
         agentFeed.onTurnFinished = { [weak self] agent, count in
             guard let self, !self.isPrivateContentLocked, !self.isShadeOpen, !self.isQuiet else { return }
             let detail = count == 1 ? "1 tool used" : "\(count) tools used"
-            self.activities.show(LiveActivity(id: "agents.\(agent.rawValue)", kind: .custom, symbol: "sparkles",
+            self.activities.show(LiveActivity(id: "agents.\(agent.rawValue)", kind: .custom, symbol: agent.symbol,
                                               title: "\(agent.name) finished a turn", subtitle: detail,
-                                              progress: nil, tint: UI.info, duration: 3))
+                                              progress: nil, tint: agent.tint, duration: 3.5))
         }
 
         Task { @MainActor [weak self] in
@@ -493,6 +512,8 @@ final class IslandState: ObservableObject {
             self.clearAll()
             self.launcher.clearHistory()
             self.agentFeed.clear()
+            self.mediaController.lyrics.removeAll()
+            self.settings.pinnedShortcuts = []
             self.shelf.clear()
             self.notes.clear()
             self.dismissedHints.removeAll()
@@ -578,9 +599,10 @@ final class IslandState: ObservableObject {
     func applyModuleSettings() {
         toggle("media", settings.mediaEnabled, on: { mediaController.start() },
                off: { mediaController.stop(); media = nil })
-        toggle("notifications", settings.notificationsEnabled, on: { notificationWatcher.start() },
+        let demo = ProcessInfo.processInfo.environment["KRAMAISLAND_DEMO"] == "1"
+        toggle("notifications", settings.notificationsEnabled && !demo, on: { notificationWatcher.start() },
                off: { notificationWatcher.stop(); banner = nil })
-        toggle("clipboard", settings.clipboardEnabled, on: { clipboard.start() }, off: { clipboard.stop() })
+        toggle("clipboard", settings.clipboardEnabled && !demo, on: { clipboard.start() }, off: { clipboard.stop() })
         toggle("downloads", settings.downloadsEnabled, on: { downloads.start() }, off: { downloads.stop() })
         // IOBluetooth triggers macOS's one-time Bluetooth permission prompt on first use; start it a
         // few seconds after launch so that dialog doesn't land on top of the island's first open.
@@ -759,7 +781,7 @@ final class IslandState: ObservableObject {
     }
 
     func refreshNotifications(resetDismissed: Bool = false) {
-        guard settings.notificationsEnabled else { return }
+        guard settings.notificationsEnabled, ProcessInfo.processInfo.environment["KRAMAISLAND_DEMO"] != "1" else { return }
         notificationWatcher.refreshHistory(resetDismissed: resetDismissed)
     }
 
@@ -769,7 +791,7 @@ final class IslandState: ObservableObject {
         var l = IslandLayout()
         l.isBatteryAlert = activity?.batteryState != nil
         let unreadEar = settings.notificationsEnabled && settings.notificationUnreadDot && hasNotifications
-        let ears = (media != nil || timerActive || indicatorsOn || stickyActivity != nil || unreadEar)
+        let ears = (compactMedia != nil || timerActive || indicatorsOn || stickyActivity != nil || unreadEar)
             && !(isQuiet && settings.quietHidesEars)
         l.mode = isSmartTilingVisible ? .smartTiling
                : isLauncherOpen ? .launcher
@@ -793,7 +815,7 @@ final class IslandState: ObservableObject {
         l.customHeight = activeSize.clampedHeight
         l.compactWidthOffset = activeSize.clampedCompactWidthOffset
         l.compactHeightOffset = activeSize.clampedCompactHeightOffset
-        if l.mode != .compact || media == nil { setMediaHover(nil) }
+        if l.mode != .compact || compactMedia == nil { setMediaHover(nil) }
         if l != layout { layout = l }
     }
 
@@ -947,7 +969,7 @@ final class IslandState: ObservableObject {
                 withAnimation(Motion.spring) { self.isExpanded = false }
             }
             hoverWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + min(2, max(0, settings.hoverCloseDelay)), execute: work)
         }
     }
 
