@@ -28,7 +28,7 @@ if (( $# > 1 )) || [[ "${1:-}" == -* ]]; then
   echo "Usage: scripts/make-dmg.sh [version] [--app-only]" >&2
   exit 2
 fi
-VERSION="${1:-1.6.28}"
+VERSION="${1:-1.6.29}"
 BUILD="$(date +%Y%m%d%H%M)"
 APP="dist/KramaIsland.app"
 DMG_ROOT="dist/dmg-root"
@@ -60,6 +60,7 @@ fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN" "$APP/Contents/MacOS/KramaIsland"
 cp "$ADAPTER" "$APP/Contents/Frameworks/libMediaRemoteAdapter.dylib"
+cp Resources/SwiftTerm-LICENSE.txt "$APP/Contents/Resources/SwiftTerm-LICENSE.txt"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"

@@ -56,8 +56,8 @@ final class NotchPanel: NSPanel {
             let layout = state.layout(for: displayID)
             let height = state.renderedSurfaceSize(for: displayID).height
             let top = frame.height - event.locationInWindow.y
-            let onDock = layout.hasDock && top >= height - layout.dockInset && top <= height
-            let onPlayer = layout.mode == .compact && state.media != nil
+            let onDock = layout.hasDock && !layout.dockHidden && top >= height - layout.dockInset && top <= height
+            let onPlayer = layout.mode == .compact && state.compactMedia != nil
             let onBanner = layout.mode == .banner
             if !onDock && !onPlayer && !onBanner {
                 swipe = WorkspaceSwipe()
@@ -486,6 +486,7 @@ final class NotchPanelManager {
     private func updateVolumePolicyFlag() {
         let allHidden = !panels.isEmpty && panels.keys.allSatisfy { hiddenDisplayIDs.contains($0) }
         VolumeController.shared.isIslandHiddenByPolicy = allHidden
+        PlaybackSpectrum.shared.setHidden(allHidden)
     }
 
     private func layoutChanged() {
@@ -685,8 +686,9 @@ final class NotchPanelManager {
             state.setBannerHovered(false)
         }
 
-        // Keep an interactive Update Available HUD under the cursor so the user can click Update / X directly.
-        if state.activity?.kind == .update, state.activity?.id == "update",
+        // Keep interactive cards under the pointer long enough to act on them.
+        if let activity = state.activity,
+           activity.id == "update" || activity.id == "timer.done" || activity.id.hasPrefix("agents."),
            let actID = panels.keys.first(where: { state.layout(for: $0).mode == .activity }),
            hitDisplayID == actID {
             hoveredDisplayID = nil
@@ -694,7 +696,7 @@ final class NotchPanelManager {
         }
 
         // Let the two media controls work without the Home hover timer racing the click.
-        if !dragging, state.media != nil, let id = hitDisplayID, let panel = panels[id] {
+        if !dragging, state.compactMedia != nil, let id = hitDisplayID, let panel = panels[id] {
             let layout = state.layout(for: id)
             let x = pt.x - panel.geometry.islandFrame.midX
             let edge = layout.bodyWidth(panel.geometry) / 2

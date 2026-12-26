@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Stable shortcuts apply to both the five-icon dock and the full list of workspaces.
 enum ShadeTab: String, CaseIterable, Identifiable {
-    case home, music, calendar, shelf, agents, controls, notes, tasks, notifications
+    case home, music, calendar, shelf, agents, controls, notes, tasks, notifications, terminal
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum ShadeTab: String, CaseIterable, Identifiable {
         case .notes: return "Notes"
         case .tasks: return "Tasks"
         case .notifications: return "Inbox"
+        case .terminal: return "Terminal"
         }
     }
 
@@ -31,6 +32,7 @@ enum ShadeTab: String, CaseIterable, Identifiable {
         case .notes: return "note.text"
         case .tasks: return "checklist"
         case .notifications: return "bell.fill"
+        case .terminal: return "terminal.fill"
         }
     }
 
@@ -45,7 +47,14 @@ enum ShadeTab: String, CaseIterable, Identifiable {
         case .tasks: return "6"
         case .music: return "7"
         case .agents: return "8"
+        case .terminal: return "9"
         }
+    }
+
+    static func globalTab(for code: Int64, in tabs: [Self]) -> Self? {
+        let keys: [Int64] = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25]
+        guard let digit = keys.firstIndex(of: code) else { return nil }
+        return tabs.first { String($0.shortcut) == String(digit) }
     }
 
     var isPrimary: Bool {
@@ -73,6 +82,7 @@ enum ShadeTab: String, CaseIterable, Identifiable {
         case .agents: return 560
         case .tasks: return 444
         case .notifications: return 544
+        case .terminal: return 720
         default: return nil
         }
     }

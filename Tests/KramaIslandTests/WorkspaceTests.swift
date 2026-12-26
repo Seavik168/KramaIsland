@@ -87,7 +87,7 @@ final class WorkspaceTests: XCTestCase {
             let hooks = try XCTUnwrap(object["hooks"])
             XCTAssertEqual(hooks.count, AgentStage.allCases.count)
             for stage in AgentStage.allCases {
-                let handler = try XCTUnwrap(hooks[stage.rawValue]?.first?["hooks"]?.first)
+                let handler = try XCTUnwrap(hooks[provider.hookEventName(for: stage)]?.first?["hooks"]?.first)
                 XCTAssertEqual(handler["type"], "command")
                 XCTAssertEqual(handler["command"], "'/Volumes/John'\\''s disk/KramaIsland' --agent-status \(provider.rawValue) \(stage.rawValue)")
             }

@@ -37,6 +37,8 @@ struct PrompterPlayback {
 struct NotePrompter: View {
     let script: String
     let close: () -> Void
+    @StateObject private var voice = VoicePrompter()
+    @State private var mirrored = false
     @State private var playback = PrompterPlayback()
     @State private var textHeight: CGFloat = 0
     private var limit: CGFloat { max(0, textHeight - 24) }
@@ -65,6 +67,7 @@ struct NotePrompter: View {
                         .offset(y: 57 - offset)
                 }
                 .frame(height: 138, alignment: .top)
+                .scaleEffect(x: mirrored ? -1 : 1, y: 1)
                 .clipped()
                 .mask(LinearGradient(colors: [.clear, .white, .white, .white, .clear], startPoint: .top, endPoint: .bottom))
                 .onChange(of: offset >= limit) { finished in
@@ -73,15 +76,27 @@ struct NotePrompter: View {
 
                 HStack(spacing: 8) {
                     IconButton(symbol: "chevron.left", size: 26, help: "Back to note", action: close)
+                    IconButton(symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right", size: 26,
+                               active: mirrored, help: "Mirror script") { mirrored.toggle() }
+                    IconButton(symbol: voice.active ? "mic.fill" : "mic", size: 26, active: voice.active,
+                               help: voice.active ? "Stop following voice" : "Follow voice on device") {
+                        if voice.active { voice.stop() }
+                        else {
+                            if playback.playing { playback.toggle(at: time, limit: limit) }
+                            voice.start(script: script, fraction: Double(offset / max(1, limit)))
+                        }
+                    }.disabled(limit == 0)
                     IconButton(symbol: "backward.end.fill", size: 26, help: "Return to start") {
+                        voice.stop()
                         playback.seek(to: 0, at: time, limit: limit)
                     }
                     IconButton(symbol: playback.playing ? "pause.fill" : "play.fill", size: 30, active: true,
                                help: playback.playing ? "Pause scrolling" : "Start scrolling") {
+                        voice.stop()
                         playback.toggle(at: time, limit: limit)
                     }
                     .disabled(limit == 0)
-                    Slider(value: Binding(get: { offset }, set: { playback.seek(to: $0, at: time, limit: limit) }),
+                    Slider(value: Binding(get: { offset }, set: { voice.stop(); playback.seek(to: $0, at: time, limit: limit) }),
                            in: 0...max(1, limit))
                         .controlSize(.small).accessibilityLabel("Script position")
                         .disabled(limit == 0)
@@ -94,8 +109,20 @@ struct NotePrompter: View {
                     }
                     .labelsHidden().controlSize(.small).frame(width: 68)
                 }
+                if let message = voice.message {
+                    Text(message).font(UI.caption(11)).foregroundStyle(voice.active ? UI.success : UI.warning)
+                }
             }
         }
+        .onChange(of: voice.position) { fraction in
+            if let fraction {
+                withAnimation(Motion.reduce ? nil : .easeOut(duration: 0.28)) {
+                    playback.seek(to: limit * fraction, at: time, limit: limit)
+                }
+            }
+        }
+        .onDisappear { voice.stop() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in voice.stop() }
         .islandCard(padding: 10)
     }
 }

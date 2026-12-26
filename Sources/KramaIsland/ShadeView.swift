@@ -62,7 +62,7 @@ struct ShadeContent: View {
 
     private var minimalHeader: Bool {
         effectiveTab == .home || effectiveTab == .calendar || effectiveTab == .music ||
-        effectiveTab == .agents || (effectiveTab == .shelf && settings.compactDock && settings.shelfEnabled)
+        effectiveTab == .terminal || effectiveTab == .agents || (effectiveTab == .shelf && settings.compactDock && settings.shelfEnabled)
     }
 
     private var effectiveTab: ShadeTab {
@@ -93,6 +93,9 @@ struct ShadeContent: View {
         if effectiveTab == .notes && bodyW < 560 && budget.customHeight == IslandLayout.defaultShadeHeight {
             budget.customHeight = 364
         }
+        if [.music, .agents, .terminal].contains(effectiveTab) && budget.customHeight == IslandLayout.defaultShadeHeight {
+            budget.customHeight = 384
+        }
         let scrollH = budget.shadeScrollHeight(activeGeo)
         let isTallerThanDefault = activeSize.clampedHeight > IslandLayout.defaultShadeHeight + 1
         let fittedHeight = gridVisible ? gridHeight : max(100, contentHeight)
@@ -120,6 +123,12 @@ struct ShadeContent: View {
                         }
                     case .music:
                         MusicWorkspace(media: state.media, controller: state.mediaController)
+                    case .terminal:
+                        if isPrivateLocked {
+                            facePrivacyGateCard(compact: true)
+                        } else {
+                            TerminalWorkspace(height: scrollH)
+                        }
                     case .agents:
                         if isPrivateLocked {
                             facePrivacyGateCard(compact: true)
@@ -170,8 +179,11 @@ struct ShadeContent: View {
             .transition(reduceMotion ? .opacity : .workspaceReveal)
             .frame(height: height)
             .animation(reduceMotion || Motion.reduce ? nil : Motion.spring, value: height)
-            navigationBar
-                .padding(.top, (compact ? 11 : 14) + activeLayout.dockSpacing)
+            if activeLayout.dockHidden {
+                Color.clear.frame(height: 11)
+            } else {
+                navigationBar.padding(.top, (compact ? 11 : 14) + activeLayout.dockSpacing)
+            }
         }
         .padding(.horizontal, bodyW > 650 ? 20 : 16)
         .padding(.top, topPadding)
@@ -218,7 +230,7 @@ struct ShadeContent: View {
             if showMoreControls { networkVPN.startLive() }
         case .shelf: if !settings.compactDock || !settings.shelfEnabled { quickFiles.refresh() }
         case .notifications: state.refreshNotifications()
-        case .home, .music, .agents, .calendar, .notes, .tasks: break
+        case .home, .music, .agents, .calendar, .notes, .tasks, .terminal: break
         }
     }
 
@@ -355,7 +367,10 @@ struct ShadeContent: View {
 
     private var navigationBar: some View {
         HStack(spacing: settings.compactDock ? 0 : 1) {
-            ForEach(dockTabs) { tab in tabSegmentButton(tab) }
+            let width = state.layout(for: state.activeDisplayID).bodyWidth(state.geometry(for: state.activeDisplayID))
+            let named = settings.compactDock && settings.compactDockStyle == "labels" &&
+                        width >= CGFloat(dockTabs.count * 76 + 10)
+            ForEach(dockTabs) { tab in tabSegmentButton(tab, named: named) }
             if !settings.compactDock { workspaceMenu }
         }
         .padding(.horizontal, 3)
@@ -387,7 +402,7 @@ struct ShadeContent: View {
         return 0
     }
 
-    private func tabSegmentButton(_ tab: ShadeTab) -> some View {
+    private func tabSegmentButton(_ tab: ShadeTab, named: Bool = false) -> some View {
         let selected = effectiveTab == tab
         let compact = settings.compactDock
         return Button { select(tab) } label: {
@@ -396,11 +411,12 @@ struct ShadeContent: View {
                     .font(.system(size: compact ? 14 : 12, weight: selected ? .semibold : .medium))
                     .frame(width: 16)
                     .scaleEffect(hoveredTab == tab && !reduceMotion && !Motion.reduce ? 1.13 : 1)
-                if selected && !compact {
+                if named || (selected && !compact) {
                     Text(tab.title).font(UI.title(11)).lineLimit(1)
+                    if named, badgeCount(for: tab) > 0 { Color.clear.frame(width: 9, height: 1) }
                 }
             }
-            .padding(.horizontal, compact ? 11 : (selected ? 7 : 5))
+            .padding(.horizontal, compact ? (named ? 7 : 11) : (selected ? 7 : 5))
             .frame(height: compact ? 26 : 28)
             .foregroundStyle(selected ? UI.primaryText : UI.secondaryText)
             .background {
@@ -421,7 +437,7 @@ struct ShadeContent: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 3).frame(minWidth: 13, minHeight: 13)
                         .background(Color.blue, in: Capsule())
-                        .offset(x: 1, y: -3)
+                        .offset(x: named ? -2 : 1, y: named ? 6 : -3)
                         .allowsHitTesting(false)
                 }
             }
@@ -570,10 +586,15 @@ struct ShadeContent: View {
     private func notificationsWorkspace(isHorizontal: Bool) -> some View {
         if isPrivateLocked {
             facePrivacyGateCard(compact: !isHorizontal)
-        } else if state.hasNotifications {
-            NotificationHubSection(state: state, isHorizontal: isHorizontal)
         } else {
-            notificationsEmptyCard
+            VStack(spacing: 10) {
+                MessageComposer()
+                if state.hasNotifications {
+                    NotificationHubSection(state: state, isHorizontal: isHorizontal)
+                } else {
+                    notificationsEmptyCard
+                }
+            }
         }
     }
 
@@ -1763,7 +1784,24 @@ struct NotificationHubSection: View {
                     .padding(.vertical, 1)
                     .background(UI.controlFill, in: Capsule())
 
-                if categories.count >= 2 {
+                if categories.count >= 2 && !isHorizontal {
+                    Spacer(minLength: 0)
+                    Menu {
+                        Button("All") { state.selectedNotificationCategory = nil }
+                        ForEach(categories) { category in
+                            Button { state.selectedNotificationCategory = category } label: {
+                                Label(category.rawValue, systemImage: category.symbol)
+                            }
+                        }
+                    } label: {
+                        Label(state.selectedNotificationCategory?.rawValue ?? "All",
+                              systemImage: "line.3.horizontal.decrease.circle")
+                            .font(UI.title(10)).lineLimit(1)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .accessibilityLabel("Filter notifications")
+                } else if categories.count >= 2 {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 3.5) {
                             filterChip(title: "All", symbol: nil, selected: state.selectedNotificationCategory == nil) {

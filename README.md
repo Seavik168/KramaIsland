@@ -4,10 +4,10 @@
   <p><strong>A native, 120 fps Dynamic Island for macOS — media, volume, window tiling, notifications, clipboard &amp; launcher in one seamless obsidian surface.</strong></p>
 
   <p>
-    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.28-0A84FF?style=flat-square" alt="Version 1.6.28" /></a>
+    <a href="https://github.com/Seavik2142/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.29-0A84FF?style=flat-square" alt="Version 1.6.29" /></a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/architecture-Apple%20Silicon-111827?style=flat-square" alt="Apple Silicon" />
-    <img src="https://img.shields.io/badge/Swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
+    <img src="https://img.shields.io/badge/Swift-6.2%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.2+" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-30D158?style=flat-square" alt="MIT License" /></a>
   </p>
 
@@ -21,7 +21,7 @@
     <a href="https://github.com/Seavik2142/KramaIsland/issues">Report an Issue</a>
   </p>
 
-  <p><sub>Created and maintained by <a href="https://github.com/Seavik2142"><strong>Mao Seavik</strong></a> · Pure Swift, SwiftUI &amp; AppKit · Zero third-party dependencies · No account required</sub></p>
+  <p><sub>Created and maintained by <a href="https://github.com/Seavik2142"><strong>Mao Seavik</strong></a> · Pure Swift, SwiftUI &amp; AppKit · No account required</sub></p>
 </div>
 
 <br />
@@ -36,24 +36,26 @@
 
 **KramaIsland** turns your MacBook's notch — or the top bezel of any external display — into a true-black, fluid **Dynamic Island** that stays invisible while idle and expands smoothly when you need it.
 
-Built from scratch in **Swift, SwiftUI, AppKit, and CoreAudio** with zero external dependencies, KramaIsland uses a fixed-size transparent click-through `NSPanel` and GPU-composited spring physics so hover, volume, notifications, and workspace controls stay responsive at **120 fps** with minimal CPU impact.
+Built from scratch in **Swift, SwiftUI, AppKit, and CoreAudio** with [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for the embedded terminal, KramaIsland uses a fixed-size transparent click-through `NSPanel` and GPU-composited spring physics so hover, volume, notifications, and workspace controls stay responsive at **120 fps** with minimal CPU impact.
 
 ---
 
 ## Home, Widgets & Teleprompter
 
-Hover to preview Home without taking keyboard focus. Click to keep it open. The dock opens **Home, Music, Calendar, Shelf and Agents**. Use **…** at the upper right or right-click the island for Controls, Notes, Tasks, Inbox, settings and widget editing. Escape closes the panel.
+Hover to preview Home without taking keyboard focus. Click to keep it open. The dock opens **Home, Music, Calendar, Shelf and Agents**. Use **…** at the upper right or right-click the island for Controls, Notes, Tasks, Inbox, Terminal, settings and widget editing. Escape closes the panel outside the terminal.
 
-- **Home** starts with Now Playing, System Monitor, Focus Timer and Tasks. **Edit Widgets** supports dragging and arrow buttons. Add Quick Notes, Calendar, File Shelf, Sound or Weather there. **Reset** restores the default arrangement and keeps your data.
-- **Music** opens a player or website when idle. During playback, scrub the track, switch sources or click the cover to open the player. Hover over the cover on the closed island for track information. Hover over the bars and click to pause or resume.
+- **Home** starts with Now Playing, System Monitor, Focus Timer and Tasks. **Edit Widgets** supports dragging and arrow buttons. Choose from 13 widgets, including Shortcuts, Clipboard, Messages and Camera Mirror. **Reset** restores the default arrangement and keeps your data.
+- **Music** opens a player or website when idle. During playback, scrub the track, switch sources or click the cover to open the player. Hover over the cover on the closed island for track information. Hover over the bars and click to pause or resume. Music also offers audio output, player volume for Music, Spotify and VLC, the next five Apple Music playlist entries and timed lyrics from a local LRC file.
 - **System Monitor** shows CPU usage and estimated memory use. Click a chart to open Activity Monitor.
-- **Focus Timer** remembers separate Focus and Break durations. Click the time for presets or drag the ruler from 1 to 60 minutes. The speaker toggles the chime. The stopwatch button starts a separate count. Right-click the stopwatch for lap times.
-- **Calendar** pairs the agenda with the selected month on wide panels. Select a day to view its events. Click the month heading to return to today.
-- **Shelf** accepts dropped files, folders and images. Right-click a file to pin it across launches. Locate a missing item to update its reference. The history button reveals recent files, apps and clipboard tools. Removing a reference leaves the file on disk.
-- **Agents** displays the last reported turn for each provider. **Providers** supplies optional status hooks. See [setup and data handling](architecture/workspace-review.md#agents).
-- **Tasks** supports adding, renaming, checking off and reopening items. **Quick Notes** supports Markdown, inline editing on Home and the floating script prompter. Choose **Prompt** in a note to play, pause, rewind or change the speed.
+- **Focus Timer** remembers separate Focus and Break durations. Click the time for presets or drag the ruler from 1 to 60 minutes. The speaker toggles the chime. The stopwatch button starts a separate count. Right-click the stopwatch for lap times. Repeat a finished countdown from its alert.
+- **Calendar** pairs the agenda with the selected month on wide panels. Select a day to view its events. Click the month heading to return to today. With Calendar access, use **+** to save a new event to your default calendar.
+- **Shelf** accepts dropped files, folders and images. Right-click a file to pin it across launches. Locate a missing item to update its reference. The history button reveals recent files, apps and clipboard tools. Removing a reference leaves the file on disk. **Pocket** keeps a separate copy in Downloads. **Convert** exports a new file. Right-click for Quick Look or to run a pinned Shortcut with the file.
+- **Agents** automatically discovers and connects local **Codex**, **Claude Code**, and **Gemini CLI** configs while preserving existing settings and third-party hooks (with one-time `.kramaisland.bak` backups), showing live tool/project activity, 7-day charts, and optional Touch ID permission review. See [setup and data handling](architecture/workspace-review.md#agents).
+- **Tasks** supports adding, renaming, checking off and reopening items. **Quick Notes** supports Markdown, inline editing on Home and the floating script prompter. Choose **Prompt** in a note for speed, mirror and voice following. The microphone in the note editor lets you review dictation before adding it.
+- **Terminal** opens with ⌘9. Click **Start** for a local zsh session that stays available when you switch tabs.
+- **Inbox** can hand a draft to Messages. Choose recipients and send from the macOS composer.
 
-In **Settings ▸ General**, choose the opening tab, hover behavior, glass appearance or full dock. With **Swipe gestures** on, swipe horizontally on the dock to switch tabs, on the closed player to change tracks or on a notification to dismiss it. The **Strip** size fits the default widgets in a single row on wide screens. **Compact** uses two rows.
+In **Settings ▸ General**, choose the opening tab, hover timing, glass appearance, dock labels or full dock. Optional global ⌃⌘0–9 shortcuts use the existing keyboard permission. With **Swipe gestures** on, swipe horizontally on the dock to switch tabs, on the closed player to change tracks or on a notification to dismiss it. The **Strip** size fits the default widgets in a single row on wide screens. **Compact** uses two rows.
 
 [Workspace review and test instructions](architecture/workspace-review.md) · [Earlier Home review](architecture/home-audit.md)
 
@@ -69,7 +71,7 @@ In **Settings ▸ General**, choose the opening tab, hover behavior, glass appea
 
 ### Dynamic Island & Multi-Display
 - **Bezel-Matched Surface** — Measures the real physical notch from `NSScreen` with smooth concave top shoulders, balanced 34 pt live ears on notched MacBooks, and a unified compact Dynamic Island pill on non-notch and external monitors.
-- **Full Horizontal & Vertical Sizing** — Customize the open island width (`360–920 pt`), vertical height (`220–860 pt`), and compact bar extra width/height in **Settings ▸ General ▸ Dynamic Island Size** (with presets and real-time **Live Preview**), or drag the Shade's bottom-right corner grip directly.
+- **Full Horizontal & Vertical Sizing** — Customize the open island width (`360–1024 pt`), vertical height (`220–860 pt`), and compact bar extra width/height in **Settings ▸ General ▸ Dynamic Island Size** (with presets and real-time **Live Preview**), or drag the Shade's bottom-right corner grip directly.
 - **120 fps Zero-Lag Hover** — Instant hover readout with clock, Mic/Camera/Focus/Awake indicators, battery badge, active timer, upcoming calendar meeting, and Now Playing.
 - **All Connected Displays & Auto Full-Screen Video Hiding** — Runs simultaneously on **All Displays** (built-in MacBook notch + external monitors), **Follow Cursor**, or any pinned monitor, and automatically hides per-display whenever you play full-screen videos (YouTube, Safari, Chrome, VLC, IINA, QuickTime).
 - **Zero-Lag AirDrop & File Shelf** — Drag any file, folder, or browser image toward the top-center of any display to magnetically open side-by-side **AirDrop | File Shelf** drop zones with pre-warmed native macOS AirDrop, instant O(1) drag-out, and an always-accessible Shade card.
@@ -127,7 +129,7 @@ For everyday scans, look at the camera and hold still briefly. **Require a mouth
 
 ### Build & Run from Source
 
-Requires **macOS 13+** and **Xcode 15+ / Swift 5.9+** on Apple Silicon.
+Requires **macOS 13+** and **Xcode 26+ / Swift 6.2+** on Apple Silicon.
 
 ```bash
 git clone https://github.com/Seavik2142/KramaIsland.git
@@ -138,20 +140,20 @@ swift run
 For native Live Activities, build the app bundle with Xcode 27.3 or later. A bare `swift run` uses the in-app timer. The host still targets macOS 13, and only the WidgetKit extension requires macOS 27.3.
 
 ```bash
-scripts/make-dmg.sh 1.6.28 --app-only   # prints the signed app path under .build
+scripts/make-dmg.sh 1.6.29 --app-only   # prints the signed app path under .build
 ```
 
 To build a signed `.app` bundle and distributable `.dmg`:
 
 ```bash
 scripts/signing-identity.sh   # one-time setup: creates stable "KramaIsland Developer" cert
-scripts/make-dmg.sh 1.6.28    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
+scripts/make-dmg.sh 1.6.29    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
 ```
 
 To publish a new release so every user automatically receives an update alert:
 
 ```bash
-scripts/release.sh 1.6.28      # builds, signs, pushes, and publishes GitHub Release with DMG
+scripts/release.sh 1.6.29      # builds, signs, pushes, and publishes GitHub Release with DMG
 ```
 
 For a new version, use a Git signing key registered with the publishing account on GitHub. After merging each repository’s release commit, run the app repository’s `scripts/sign-release-tag.sh vX.Y.Z <merge-commit>` from that checkout. The helper accepts a tag once GitHub verifies its signature and target. Use `gh release create --verify-tag` when publishing manually.

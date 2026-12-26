@@ -123,12 +123,22 @@ struct QuickNotesWorkspace: View {
     @FocusState private var editorFocused: Bool
     @State private var isPreviewingMarkdown = false
     @State private var showingPrompter = false
+    @State private var dictating = false
 
     private var selected: QuickNote? { store.selected }
 
     var body: some View {
         Group {
-            if showingPrompter, let selected {
+            if dictating, let selected {
+                NoteDictation { text in
+                    if let text, let current = store.selected, current.id == selected.id {
+                        let separator = current.body.isEmpty || current.body.hasSuffix("\n") ? "" : "\n"
+                        store.update(id: selected.id, body: current.body + separator + text)
+                    }
+                    dictating = false
+                    editorFocused = true
+                }
+            } else if showingPrompter, let selected {
                 NotePrompter(script: selected.body) {
                     showingPrompter = false
                     editorFocused = true
@@ -147,6 +157,7 @@ struct QuickNotesWorkspace: View {
         }
         .onAppear { editorFocused = selected != nil }
         .onChange(of: store.selectedID) { _ in
+            dictating = false
             showingPrompter = false
             isPreviewingMarkdown = false
             editorFocused = true
@@ -226,6 +237,11 @@ struct QuickNotesWorkspace: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(UI.primaryText)
+                    IconButton(symbol: "mic", size: 22, help: "Dictate on this Mac") {
+                        editorFocused = false
+                        isPreviewingMarkdown = false
+                        dictating = true
+                    }
                     PillButton(title: "Prompt", symbol: "text.line.first.and.arrowtriangle.forward",
                                small: true, help: "Read this note in the teleprompter") {
                         editorFocused = false

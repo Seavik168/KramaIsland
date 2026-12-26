@@ -1,6 +1,11 @@
 import AppKit
 
-if CommandLine.arguments.dropFirst().first == "--agent-status" {
+if CommandLine.arguments.dropFirst().first == "--agent-review" {
+    MainActor.assumeIsolated { AgentReview.run(arguments: CommandLine.arguments) }
+    exit(0)
+}
+
+if let mode = CommandLine.arguments.dropFirst().first, ["--agent-status", "--agent-session"].contains(mode) {
     AgentFeed.post(arguments: CommandLine.arguments)
     exit(0)
 }

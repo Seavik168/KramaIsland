@@ -37,13 +37,17 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>KramaIsland talks to Music, Spotify, VLC, Safari and Chromium browsers to show and control what is playing.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>KramaIsland shows your next event and its meeting link in the island.</string>
+	<string>Show your agenda, open meeting links and save events you create.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>KramaIsland shows your next event and its meeting link in the island.</string>
+	<string>Show your agenda, open meeting links and save events you create.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>KramaIsland uses the camera on-device for Face Scan verification, Away Auto-Lock presence checks, and the quick Camera Mirror before calls. No photos or videos are ever stored or uploaded.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Animate music bars using system audio during playback. Audio is processed locally and never saved.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>KramaIsland shows an indicator when the microphone is in use.</string>
+	<string>Use the microphone when you start voice following or note dictation.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Recognize speech on this Mac for note dictation and teleprompter scrolling.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>When you load or refresh Weather, KramaIsland sends rounded coordinates to Open-Meteo for a local forecast.</string>
 	<key>NSLocationUsageDescription</key>

@@ -133,11 +133,11 @@ final class DisplayBrightnessController: ObservableObject {
         }
     }
 
-    func setBrightness(_ value: Double) {
+    @discardableResult func setBrightness(_ value: Double) -> Bool {
         let clamped = min(max(value, 0.02), 1.0)
+        guard let setFn, setFn(targetDisplayID, Float(clamped)) == 0 else { return false }
         brightness = clamped
-        guard let setFn else { return }
-        _ = setFn(targetDisplayID, Float(clamped))
+        return true
     }
 }
 

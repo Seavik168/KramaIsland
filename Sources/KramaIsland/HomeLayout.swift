@@ -3,7 +3,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 enum HomeWidget: String, CaseIterable, Identifiable, Codable, Transferable {
-    case media, timer, system, notes, calendar, tasks, weather, shelf, sound
+    case media, timer, system, notes, calendar, tasks, weather, shelf, sound, shortcuts, mirror, clipboard, messages
 
     var id: String { rawValue }
     static let defaults: [HomeWidget] = [.media, .system, .timer, .tasks]
@@ -24,6 +24,10 @@ enum HomeWidget: String, CaseIterable, Identifiable, Codable, Transferable {
         case .notes: return "Quick Notes"
         case .shelf: return "File Shelf"
         case .sound: return "Sound"
+        case .shortcuts: return "Shortcuts"
+        case .mirror: return "Camera Mirror"
+        case .clipboard: return "Clipboard"
+        case .messages: return "Messages"
         }
     }
 
@@ -38,6 +42,10 @@ enum HomeWidget: String, CaseIterable, Identifiable, Codable, Transferable {
         case .notes: return "note.text"
         case .shelf: return "tray.full.fill"
         case .sound: return "speaker.wave.2.fill"
+        case .shortcuts: return "square.stack.3d.up.fill"
+        case .mirror: return "video.fill"
+        case .clipboard: return "doc.on.clipboard.fill"
+        case .messages: return "message.fill"
         }
     }
 
@@ -49,7 +57,9 @@ enum HomeWidget: String, CaseIterable, Identifiable, Codable, Transferable {
         case .weather: return settings.weatherEnabled
         case .shelf: return settings.shelfEnabled
         case .sound: return settings.volumeHUDEnabled
-        case .tasks, .notes, .system: return true
+        case .shortcuts, .mirror, .tasks, .notes, .system: return true
+        case .clipboard: return settings.clipboardEnabled
+        case .messages: return settings.notificationsEnabled
         }
     }
 }

@@ -613,11 +613,12 @@ final class ClipboardHistory: ObservableObject {
 
     private var timer: Timer?
     private var lastCount = NSPasteboard.general.changeCount
-    private var ignoreNext = false
+    private let demo = ProcessInfo.processInfo.environment["KRAMAISLAND_DEMO"] == "1"
     private var powerOffObserver: Any?
     private let ioQueue = DispatchQueue(label: "KramaIsland.clipboardIO", qos: .utility)
 
     init() {
+        guard !demo else { return }
         loadSessionIfSameBoot()
         powerOffObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willPowerOffNotification,
@@ -660,7 +661,6 @@ final class ClipboardHistory: ObservableObject {
         let pb = NSPasteboard.general
         guard pb.changeCount != lastCount else { return }
         lastCount = pb.changeCount
-        if ignoreNext { ignoreNext = false; return }
         captureCurrentPasteboard(recordFrontmost: true)
     }
 
@@ -700,7 +700,7 @@ final class ClipboardHistory: ObservableObject {
     }
 
     func copy(_ item: Item) {
-        ignoreNext = true
+        // lastCount below excludes our own change without dropping the next user copy.
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(item.text, forType: .string)
@@ -748,6 +748,7 @@ final class ClipboardHistory: ObservableObject {
     }
 
     private func persistSession() {
+        guard !demo else { return }
         let snapshot = SessionArchive(bootTime: Self.currentBootTime(), items: items)
         ioQueue.async {
             try? FileManager.default.createDirectory(at: CustomActivityWatcher.directory, withIntermediateDirectories: true)
@@ -758,6 +759,7 @@ final class ClipboardHistory: ObservableObject {
     }
 
     private func deleteSessionFile() {
+        guard !demo else { return }
         ioQueue.async {
             try? FileManager.default.removeItem(at: Self.sessionURL)
         }

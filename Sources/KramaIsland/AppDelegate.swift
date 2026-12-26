@@ -112,6 +112,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         hotkey.extraHandler = { [weak self] code, flags in
             let relevant: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
+            if flags.intersection(relevant) == [.maskCommand, .maskControl],
+               AppSettings.shared.globalWorkspaceKeys,
+               let tab = ShadeTab.globalTab(for: code, in: AppSettings.shared.availableTabs) {
+                DispatchQueue.main.async {
+                    self?.panels.ensureVisibleIfNeeded()
+                    self?.state.openShade(tab: tab)
+                }
+                return true
+            }
             if code == 37 && flags.intersection(relevant) == [.maskControl, .maskAlternate] { // ⌃⌥L
                 DispatchQueue.main.async {
                     if self?.state.isShadeOpen == true { self?.state.closeShade() }
@@ -217,6 +226,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSWorkspace.didWakeNotification,
             object: nil, queue: .main
         ) { [weak self] _ in
+            self?.state.volume.syncEventTap()
+            DisplayBrightnessController.shared.refresh()
             self?.scheduleSystemRecovery(reason: "systemWake", resetInteraction: true)
         }
         ws.addObserver(
@@ -244,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.panels.recoverPanels(reason: "panelRecoveryNotification", forceReorder: true)
         }
 
-        // KRAMAISLAND_PREVIEW=expanded|shade|calendar|music|shelf|agents|launcher|banner|activity|settings opens the island (or the
+        // KRAMAISLAND_PREVIEW=expanded|shade|calendar|music|shelf|agents|terminal|launcher|banner|activity|settings opens the island (or the
         // Settings window, on the KRAMAISLAND_SETTINGS_TAB tab) for screenshots and layout work.
         // KRAMAISLAND_DEMO=1 swaps the live sources for sample data first (see IslandState.seedDemo);
         // KRAMAISLAND_QUERY pre-fills the launcher.
@@ -273,6 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "calendar": self.state.openShade(tab: .calendar)
                 case "music": self.state.openShade(tab: .music)
                 case "shelf": self.state.openShade(tab: .shelf)
+                case "terminal": self.state.openShade(tab: .terminal)
                 case "agents": self.state.openShade(tab: .agents)
                 case "launcher":
                     self.state.toggleLauncher()
@@ -324,6 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        IslandTerminal.shared.close()
         WindowArrangementCoordinator.shared.stop()
         if let token = activityToken {
             ProcessInfo.processInfo.endActivity(token)

@@ -19,10 +19,12 @@ final class RenderReviewTests: XCTestCase {
         defer { defaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
 
         func set(_ width: Int, _ widgets: [HomeWidget] = [.media, .timer, .system, .notes],
-                 locked: Bool = false, seasonal: Bool = false, compact: Bool = true) {
+                 locked: Bool = false, seasonal: Bool = false, compact: Bool = true, dock: String = "icons") {
             defaults.setVolatileDomain(["islandWidth": width, "islandHeight": 244, "islandDisplaySizesJSON": "",
                                         "shadeStartTab": "home", "faceScanEnabled": true, "showWidgetsOnHover": true,
                                         "islandShadow": true, "airDropEnabled": true, "openOnHover": true,
+                                        "compactDockStyle": dock, "clipboardEnabled": true, "pinnedShortcuts": [],
+                                        "hidePlayerInFront": false, "hidePausedPlayer": false,
                                         "compactDock": compact, "translucentShade": true, "mediaEnabled": true,
                                         "calendarEnabled": true, "timerEnabled": true, "shelfEnabled": true,
                                         "notificationsEnabled": true, "homeFocusMinutes": 10, "homeBreakSelected": false,
@@ -34,6 +36,9 @@ final class RenderReviewTests: XCTestCase {
         let state = IslandState()
         state.timer.onActivityChange = { _ in }
         let id = state.activeDisplayID
+        // Only this simulated screen hosts a panel. Don't retarget it if the real
+        // pointer crosses to another display while the offscreen test is running.
+        state.managedDisplayIDs = [id]
         let frame = CGRect(x: 0, y: 0, width: 1512, height: 982)
         state.geometries[id] = NotchGeometry(displayID: id, frame: frame, visibleFrame: frame, safeTop: 32,
                                             cameraWidth: 185, builtInTouch: false, placement: "edge")
@@ -69,6 +74,8 @@ final class RenderReviewTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             let size = state.renderedSurfaceSize(for: id)
             let geometry = state.geometry(for: id)
+            XCTAssertEqual(state.activeDisplayID, id, name)
+            if state.isShadeOpen { XCTAssertEqual(state.layout(for: id).mode, .shade, name) }
             XCTAssertEqual(size.width, state.layout(for: id).surfaceWidth(geometry), accuracy: 1, name)
             XCTAssertGreaterThanOrEqual(size.height, geometry.contentInset, name)
             XCTAssertLessThan(size.height, host.bounds.height, name)
@@ -102,8 +109,18 @@ final class RenderReviewTests: XCTestCase {
         try capture("tray-empty")
         state.openShade(tab: .agents)
         try capture("agents-empty")
-        state.agentFeed.receive(.codex, stage: .finishedTool)
+        state.agentFeed.receive(.codex, stage: .usingTool, session: "a1b2c3d4e5f60718", tool: "Bash", project: "KramaIsland")
+        state.agentFeed.receive(.claude, stage: .finishedTool, session: "f0e1d2c3b4a59687", tool: "Read", project: "KramaIsland")
+        state.agentFeed.receive(.claude, stage: .stopped, session: "f0e1d2c3b4a59687", project: "KramaIsland")
         try capture("agents-active")
+        state.openShade(tab: .terminal)
+        try capture("terminal")
+        state.closeShade()
+        state.activities.show(LiveActivity(id: "timer.done", kind: .timer, symbol: "timer", title: "Timer finished",
+                                           subtitle: "10 min", progress: nil, tint: UI.timer, duration: 60))
+        try capture("timer-finished")
+        state.activities.dismiss(id: "timer.done")
+        XCTAssertNil(IslandTerminal.shared.view)
         set(532)
         state.openShade(tab: .home)
         try capture("idle")
@@ -141,6 +158,25 @@ final class RenderReviewTests: XCTestCase {
         state.openShade(tab: .shelf)
         state.shelf.togglePin(try XCTUnwrap(state.shelf.items.first))
         try capture("tray")
+        set(360)
+        state.objectWillChange.send()
+        try capture("tray-small")
+        state.openShade(tab: .music)
+        try capture("music-small")
+        state.openShade(tab: .notifications)
+        try capture("messages-small")
+        XCTAssertEqual(state.visibleRecent.filter { $0.category == .message }.count, 2)
+        XCTAssertTrue(state.visibleRecent.allSatisfy { $0.id.hasPrefix("demo.") })
+        state.openShade(tab: .agents)
+        try capture("agents-small")
+        set(1024, [.shortcuts, .clipboard, .messages, .mirror], dock: "labels")
+        state.openShade(tab: .home)
+        state.objectWillChange.send()
+        try capture("additional-widgets")
+        set(1024, HomeWidget.defaults, dock: "hidden")
+        state.objectWillChange.send()
+        try capture("dock-hidden")
+        XCTAssertEqual(state.layout(for: id).dockInset, 0)
         set(920)
         state.openShade(tab: .home)
         state.objectWillChange.send()
@@ -210,6 +246,9 @@ final class RenderReviewTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.45))
         set(532, locked: true)
         let originalCount = state.notes.notes.count
+        state.openShade(tab: .terminal)
+        try capture("terminal-locked")
+        XCTAssertNil(IslandTerminal.shared.view)
         state.openShade(tab: .agents)
         try capture("agents-locked")
         XCTAssertTrue(state.isPrivateContentLocked)
@@ -241,6 +280,41 @@ final class RenderReviewTests: XCTestCase {
         prompterHost.cacheDisplay(in: bounds, to: rep)
         try write(rep, named: "prompter")
 
+        func captureCard<Content: View>(_ view: Content, name: String) throws {
+            let panel = NSHostingView(rootView: view)
+            window.contentView = panel
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            let bitmap = try XCTUnwrap(panel.bitmapImageRepForCachingDisplay(in: panel.bounds))
+            panel.cacheDisplay(in: panel.bounds, to: bitmap)
+            try write(bitmap, named: name)
+        }
+        let sample = Data(#"{"hook_event_name":"PermissionRequest","tool_input":{"command":"echo sample"},"tool_name":"Bash","cwd":"/tmp"}"#.utf8)
+        let review = AgentReview(request: try XCTUnwrap(AgentRequest(provider: .codex, input: sample)))
+        try captureCard(AgentReviewCard(review: review).frame(width: 580, height: 168), name: "review-locked")
+        XCTAssertFalse(review.unlocked)
+        try captureCard(AgentActivity(feed: state.agentFeed).frame(width: 320).padding(10).background(Color.black),
+                        name: "session-activity")
+        try captureCard(AgentWorkspace(feed: state.agentFeed, initialPage: .connect).frame(width: 508).padding(10).background(Color.black),
+                        name: "agents-connect")
+        var chartSettings = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        chartSettings["minimalIndicators"] = true
+        chartSettings["agentPlotParticles"] = false
+        let week = AgentFeed()
+        for (index, count) in [2, 9, 6, 12, 1, 4, 8].enumerated() {
+            let date = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: index - 6, to: Date()))
+            for _ in 0..<count { week.receive(.codex, stage: .finishedTool, now: date) }
+            week.receive(.codex, stage: .stopped, now: date)
+        }
+        for style in AgentPlotStyle.allCases {
+            chartSettings["agentPlotStyle"] = style.rawValue
+            defaults.setVolatileDomain(chartSettings, forName: UserDefaults.argumentDomain)
+            try captureCard(AgentWeekChart(usage: week.usage).frame(width: 288).padding(10).background(Color.black),
+                            name: "activity-" + style.rawValue)
+        }
+        let brightness = LiveActivity(id: "display.brightness", kind: .volume, symbol: "sun.max.fill",
+                                      title: "Brightness", subtitle: "75%", progress: 0.75, tint: .yellow, duration: 1.4)
+        try captureCard(ActivityHUD(activity: brightness).frame(width: 280).background(Color.black), name: "brightness")
+        set(532)
         let sampleAlert = SecurityAlert(
             id: "review-security-alert",
             timestamp: Date(),
