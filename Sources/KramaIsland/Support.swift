@@ -118,6 +118,7 @@ final class AppSettings: ObservableObject {
     @Pref("mutedNotificationApps", "") var mutedNotificationApps: String     // comma-separated bundleIDs/names
     @Pref("calendarEnabled", true) var calendarEnabled: Bool
     @Pref("weatherEnabled", true) var weatherEnabled: Bool
+    @Pref("weatherAutoRefresh", false) var weatherAutoRefresh: Bool
     @Pref("timerEnabled", true) var timerEnabled: Bool
     @Pref("timerLiveActivityEnabled", true) var timerLiveActivityEnabled: Bool
     @Pref("downloadLiveActivityEnabled", true) var downloadLiveActivityEnabled: Bool
@@ -849,6 +850,7 @@ struct IslandHint: Equatable {
 enum PrivacyPane {
     static let accessibility = "com.apple.preference.security?Privacy_Accessibility"
     static let calendars = "com.apple.preference.security?Privacy_Calendars"
+    static let location = "com.apple.preference.security?Privacy_LocationServices"
     static let fullDiskAccess = "com.apple.preference.security?Privacy_AllFiles"
     static let camera = "com.apple.preference.security?Privacy_Camera"
     static let microphone = "com.apple.preference.security?Privacy_Microphone"

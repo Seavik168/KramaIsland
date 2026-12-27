@@ -49,9 +49,9 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Recognize speech on this Mac for live video subtitles, note dictation, and teleprompter scrolling.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>When you load or refresh Weather, KramaIsland sends rounded coordinates to Open-Meteo for a local forecast.</string>
+	<string>KramaIsland sends rounded coordinates to Open-Meteo when you load Weather or use optional automatic updates.</string>
 	<key>NSLocationUsageDescription</key>
-	<string>When you load or refresh Weather, KramaIsland sends rounded coordinates to Open-Meteo for a local forecast.</string>
+	<string>KramaIsland sends rounded coordinates to Open-Meteo when you load Weather or use optional automatic updates.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>KramaIsland shows AirPods and other Bluetooth devices connecting, with their battery level.</string>
 	<key>UTExportedTypeDeclarations</key>

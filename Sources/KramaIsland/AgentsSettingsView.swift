@@ -44,6 +44,7 @@ struct AgentsSettingsView: View {
             }
 
             providersSection
+            telemetrySection
             automationSection
             activityDisplaySection
         }
@@ -261,6 +262,105 @@ struct AgentsSettingsView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
+    }
+
+    // MARK: - AI Models, Token Usage & Quota Resets
+
+    private var telemetrySection: some View {
+        let now = Date()
+        return SettingSection("Models, Token Usage & Quota Resets") {
+            ForEach(Array(IslandAgent.allCases.enumerated()), id: \.element.id) { idx, provider in
+                if idx > 0 { SettingDivider() }
+                telemetryRow(provider, now: now)
+            }
+            SettingDivider()
+            HStack(spacing: 8) {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text("Reads only local token counts, active model names, and rate-limit reset timestamps—never credentials or prompts.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+        }
+    }
+
+    private func telemetryRow(_ provider: IslandAgent, now: Date) -> some View {
+        let usage = feed.telemetry[provider]
+        let modelLabel = usage?.displayModel ?? "Not yet detected"
+        let todayCount = usage?.todayTokens.total ?? 0
+        let weekCount = usage?.weekTokens.total ?? 0
+        let quota = usage?.primaryQuota
+        let usedPct = quota?.effectiveUsedPercent(now: now)
+        let countdown = quota?.countdownText(now: now)
+        let clock = quota?.resetClockLabel(now: now)
+
+        let subtitle: String = {
+            var parts: [String] = []
+            if let plan = usage?.planLabel { parts.append(plan) }
+            if todayCount > 0 { parts.append("\(AgentTokenFormatter.compact(todayCount)) today") }
+            if weekCount > 0 { parts.append("\(AgentTokenFormatter.compact(weekCount)) 7d") }
+            if let quota, let usedPct {
+                parts.append("\(quota.label) \(Int(usedPct.rounded()))%")
+            }
+            if let sec = usage?.secondaryQuota, let secPct = sec.effectiveUsedPercent(now: now) {
+                parts.append("\(sec.label) \(Int(secPct.rounded()))%")
+            }
+            return parts.isEmpty ? "No recent local session telemetry found" : parts.joined(separator: " · ")
+        }()
+
+        return HStack(spacing: 12) {
+            Image(systemName: provider.symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(provider.tint)
+                .frame(width: 28, height: 28)
+                .background(provider.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2.5) {
+                HStack(spacing: 7) {
+                    Text(provider.name)
+                        .font(.system(size: 13, weight: .medium))
+                    Text(modelLabel)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                }
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .layoutPriority(1)
+
+            Spacer(minLength: 8)
+
+            if let countdown {
+                VStack(alignment: .trailing, spacing: 1.5) {
+                    Text(countdown)
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(usedPct.map { $0 >= 85 ? Color.red : ($0 >= 65 ? Color.orange : Color.primary) } ?? Color.primary)
+                        .lineLimit(1)
+                    if let clock {
+                        Text(clock)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     // MARK: - Automation & Privacy

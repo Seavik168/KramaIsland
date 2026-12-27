@@ -452,6 +452,7 @@ struct InverseCapsuleShadowMask: Shape {
 struct NativeGlassCapsuleBackground: ViewModifier {
     var tint: Color = UI.glassObsidianMid.opacity(0.24)
     var interactive: Bool = true
+    var alpha: CGFloat = 1.0
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.islandTheme) private var islandTheme
     @ObservedObject private var settings = AppSettings.shared
@@ -473,14 +474,16 @@ struct NativeGlassCapsuleBackground: ViewModifier {
                                         material: .popover,
                                         cornerRadius: geo.size.height / 2,
                                         tintColor: UI.liquidGlassDockTint,
-                                        interactive: interactive
+                                        interactive: interactive,
+                                        alpha: alpha
                                     )
                                 } else {
                                     IslandGlassBackdrop(
                                         material: .popover,
                                         cornerRadius: geo.size.height / 2,
                                         tintColor: UI.liquidGlassDockTint,
-                                        interactive: interactive
+                                        interactive: interactive,
+                                        alpha: alpha
                                     )
                                     .clipShape(Capsule())
                                 }
@@ -601,8 +604,8 @@ extension View {
         modifier(IslandCard(padding: padding, tint: tint))
     }
 
-    func liquidGlassCapsule(tint: Color = UI.glassObsidianMid.opacity(0.66), interactive: Bool = true) -> some View {
-        modifier(NativeGlassCapsuleBackground(tint: tint, interactive: interactive))
+    func liquidGlassCapsule(tint: Color = UI.glassObsidianMid.opacity(0.66), interactive: Bool = true, alpha: CGFloat = 1.0) -> some View {
+        modifier(NativeGlassCapsuleBackground(tint: tint, interactive: interactive, alpha: alpha))
     }
 }
 

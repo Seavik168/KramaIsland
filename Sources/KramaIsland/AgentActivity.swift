@@ -28,8 +28,15 @@ struct AgentActivity: View {
         let completedCount = feed.sessions.filter { !$0.progress.stage.isActive }.count
         let sessions = feed.sessions.filter { ($0.progress.stage == .stopped) == showCompleted }
 
+        let dailyTokens = feed.combinedDailyTokens
+        let breakdown = feed.combinedWeekBreakdown
+
         VStack(alignment: .leading, spacing: 9) {
-            AgentWeekChart(usage: feed.usage)
+            AgentWeekChart(usage: feed.usage, dailyTokens: dailyTokens)
+
+            if !breakdown.isEmpty {
+                tokenBreakdownStrip(breakdown)
+            }
 
             // Adaptive session filter pill
             HStack(spacing: 2) {
@@ -66,11 +73,42 @@ struct AgentActivity: View {
                 }
             }
 
-            Text("Counts since KramaIsland opened · Activity stays on this Mac.")
+            Text("Local telemetry & hook counts · Activity stays on this Mac.")
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(UI.tertiaryText)
                 .padding(.horizontal, 2)
         }
+    }
+
+    private func tokenBreakdownStrip(_ counts: AgentTokenCounts) -> some View {
+        HStack(spacing: 6) {
+            tokenMetricChip(label: "Input", value: AgentTokenFormatter.compact(counts.input))
+            tokenMetricChip(label: "Output", value: AgentTokenFormatter.compact(counts.output))
+            if counts.cached > 0 {
+                tokenMetricChip(label: "Cached", value: AgentTokenFormatter.compact(counts.cached))
+            }
+            if counts.reasoning > 0 {
+                tokenMetricChip(label: "Reasoning", value: AgentTokenFormatter.compact(counts.reasoning))
+            }
+        }
+    }
+
+    private func tokenMetricChip(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1.5) {
+            Text(label.uppercased())
+                .font(.system(size: 8, weight: .semibold))
+                .tracking(0.45)
+                .foregroundStyle(UI.tertiaryText)
+            Text(value)
+                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(UI.primaryText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(UI.glassTileGradient(active: false, hovering: false), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UI.tileEdge, lineWidth: 0.6))
     }
 
     private func sessionTabButton(title: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -168,10 +206,17 @@ enum AgentPlotStyle: String, CaseIterable {
     case bars = "Bars", line = "Line", area = "Area"
 }
 
+enum AgentChartMetric: String, CaseIterable {
+    case tokens = "Tokens"
+    case tools = "Tools"
+}
+
 struct AgentWeekChart: View {
     let usage: [Date: AgentDay]
+    var dailyTokens: [Date: Int] = [:]
     @AppStorage("agentPlotStyle") private var style: AgentPlotStyle = .area
     @AppStorage("agentPlotParticles") private var particles = false
+    @AppStorage("agentChartMetric") private var preferredMetric: AgentChartMetric = .tokens
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var selected: Int?
     @State private var reveal: CGFloat = 1
@@ -194,16 +239,38 @@ struct AgentWeekChart: View {
         let today = calendar.startOfDay(for: Date())
         let dates = (-6...0).map { calendar.date(byAdding: .day, value: $0, to: today) ?? today }
         let week = dates.map { usage[$0] ?? AgentDay() }
+        let weekTokenCounts = dates.map { dailyTokens[$0] ?? 0 }
+        let hasTokens = weekTokenCounts.contains { $0 > 0 }
+        let metric: AgentChartMetric = hasTokens ? preferredMetric : .tools
         let total = week.reduce(AgentDay()) { AgentDay(turns: $0.turns + $1.turns, tools: $0.tools + $1.tools) }
+        let totalTokens = weekTokenCounts.reduce(0, +)
         let day = selected.map { week[$0] } ?? total
+        let dayTokens = selected.map { weekTokenCounts[$0] } ?? totalTokens
+        let plotValues = metric == .tokens ? weekTokenCounts : week.map(\.tools)
 
         VStack(spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(selected.map { dates[$0].formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) } ?? "LAST 7 DAYS")
                     .font(UI.sectionTitle)
                     .tracking(0.55)
                     .foregroundStyle(UI.secondaryText)
                 Spacer()
+                if hasTokens {
+                    Button {
+                        Feedback.tap()
+                        preferredMetric = (metric == .tokens) ? .tools : .tokens
+                    } label: {
+                        Text(metric.rawValue)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(UI.primaryText.opacity(0.88))
+                            .padding(.horizontal, 8)
+                            .frame(height: 21)
+                            .background(UI.glassControlGradient(hovering: false), in: Capsule())
+                            .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.6))
+                    }
+                    .buttonStyle(MonoPressableButtonStyle())
+                    .help("Switch between token volume and tool count")
+                }
                 Menu {
                     Picker("Chart", selection: $style) {
                         ForEach(AgentPlotStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -233,25 +300,39 @@ struct AgentWeekChart: View {
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(day.tools)")
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
-                            .foregroundStyle(UI.primaryText)
-                        Text(day.tools == 1 ? "tool" : "tools")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(UI.secondaryText)
+                    if metric == .tokens {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(AgentTokenFormatter.compact(dayTokens))
+                                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                                .foregroundStyle(UI.primaryText)
+                            Text("tok")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(UI.secondaryText)
+                        }
+                        Text("\(day.tools) " + (day.tools == 1 ? "tool" : "tools") + " · \(day.turns) " + (day.turns == 1 ? "turn" : "turns"))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(UI.tertiaryText)
+                    } else {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("\(day.tools)")
+                                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                                .foregroundStyle(UI.primaryText)
+                            Text(day.tools == 1 ? "tool" : "tools")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(UI.secondaryText)
+                        }
+                        Text("\(day.turns) " + (day.turns == 1 ? "turn" : "turns"))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(UI.tertiaryText)
                     }
-                    Text("\(day.turns) " + (day.turns == 1 ? "turn" : "turns"))
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(UI.tertiaryText)
                 }
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .frame(width: 96, alignment: .leading)
+                .frame(width: 98, alignment: .leading)
 
                 VStack(spacing: 3) {
-                    AgentPlot(values: week.map(\.tools), style: style, selected: selected, reveal: reduce ? 1 : reveal)
+                    AgentPlot(values: plotValues, style: style, selected: selected, reveal: reduce ? 1 : reveal)
                         .frame(height: 44)
                     HStack(spacing: 0) {
                         ForEach(week.indices, id: \.self) { index in
@@ -260,7 +341,7 @@ struct AgentWeekChart: View {
                                 .foregroundStyle(index == selected ? UI.info : UI.tertiaryText)
                                 .frame(maxWidth: .infinity)
                                 .accessibilityLabel(dates[index].formatted(date: .abbreviated, time: .omitted))
-                                .accessibilityValue("\(week[index].tools) tools, \(week[index].turns) turns")
+                                .accessibilityValue("\(AgentTokenFormatter.compact(weekTokenCounts[index])) tokens, \(week[index].tools) tools, \(week[index].turns) turns")
                         }
                     }
                 }

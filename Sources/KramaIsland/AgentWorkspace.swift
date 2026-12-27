@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CryptoKit
 import SwiftUI
 
@@ -12,6 +13,14 @@ enum IslandAgent: String, CaseIterable, Identifiable {
         case .codex: return "Codex"
         case .claude: return "Claude Code"
         case .gemini: return "Gemini CLI"
+        }
+    }
+
+    var shortName: String {
+        switch self {
+        case .codex: return "Codex"
+        case .claude: return "Claude"
+        case .gemini: return "Gemini"
         }
     }
 
@@ -491,17 +500,26 @@ final class AgentFeed: ObservableObject {
     @Published private(set) var sessions: [AgentSession] = []
     @Published private(set) var usage: [Date: AgentDay] = [:]
     @Published private(set) var snapshots: [IslandAgent: AgentProviderSnapshot] = [:]
+    @Published private(set) var telemetry: [IslandAgent: AgentUsageSnapshot] = [:]
+    @Published private(set) var lastTelemetryRefresh: Date?
     @Published private(set) var lastSyncMessage: String?
     @Published private(set) var isSyncing = false
 
     var onTurnFinished: ((IslandAgent, Int) -> Void)?
     private var observer: NSObjectProtocol?
     private let installer: AgentHookInstaller
+    private let telemetryScanner: AgentTelemetryScanner
     private let defaults: UserDefaults
     private let ioQueue = DispatchQueue(label: "KramaIsland.agentConnector", qos: .utility)
+    private var pendingTelemetryRefresh: DispatchWorkItem?
 
-    init(installer: AgentHookInstaller = AgentHookInstaller(), defaults: UserDefaults = .standard) {
+    init(
+        installer: AgentHookInstaller = AgentHookInstaller(),
+        telemetryScanner: AgentTelemetryScanner = AgentTelemetryScanner(),
+        defaults: UserDefaults = .standard
+    ) {
         self.installer = installer
+        self.telemetryScanner = telemetryScanner
         self.defaults = defaults
     }
 
@@ -550,6 +568,43 @@ final class AgentFeed: ObservableObject {
             guard let snap = snapshots[provider] else { return false }
             return snap.status == .detected || snap.status == .needsUpdate
         }
+    }
+
+    var totalTodayTokens: Int {
+        telemetry.values.reduce(0) { $0 + $1.todayTokens.total }
+    }
+
+    var totalWeekTokens: Int {
+        telemetry.values.reduce(0) { $0 + $1.weekTokens.total }
+    }
+
+    var combinedWeekBreakdown: AgentTokenCounts {
+        telemetry.values.reduce(AgentTokenCounts()) { $0 + $1.weekTokens }
+    }
+
+    var combinedDailyTokens: [Date: Int] {
+        var totals: [Date: Int] = [:]
+        for snap in telemetry.values {
+            for (day, count) in snap.dailyTokens {
+                totals[day, default: 0] += count
+            }
+        }
+        return totals
+    }
+
+    func soonestActiveReset(now: Date = Date()) -> (provider: IslandAgent, quota: AgentQuotaWindow)? {
+        var candidates: [(IslandAgent, AgentQuotaWindow, Date)] = []
+        for provider in IslandAgent.allCases {
+            guard let usage = telemetry[provider], let quota = usage.primaryQuota, let resetsAt = quota.resetsAt, resetsAt > now else {
+                continue
+            }
+            // Prefer quotas backed by exact provider limits or active window/today usage.
+            let hasUsage = quota.isExactFromProvider || !usage.windowTokens.isEmpty || !usage.todayTokens.isEmpty
+            guard hasUsage else { continue }
+            candidates.append((provider, quota, resetsAt))
+        }
+        guard let earliest = candidates.min(by: { $0.2 < $1.2 }) else { return nil }
+        return (earliest.0, earliest.1)
     }
 
     var resolvedExecutablePath: String? {
@@ -668,6 +723,8 @@ final class AgentFeed: ObservableObject {
                 .claude: AgentProviderSnapshot(status: .connected(reviewsEnabled: false), isProcessRunning: false, configExists: true, directoryExists: true),
                 .gemini: AgentProviderSnapshot(status: .detected, isProcessRunning: false, configExists: true, directoryExists: true),
             ]
+            telemetry = AgentTelemetryScanner.demoSnapshots()
+            lastTelemetryRefresh = Date()
             return
         }
 
@@ -677,9 +734,11 @@ final class AgentFeed: ObservableObject {
         let autoEnabled = allowAutoConnect && isAutoConnectEnabled && canAutoMutateUserConfigs
         let optedOut = disconnectedProviders
         let installer = self.installer
+        let scanner = self.telemetryScanner
 
         ioQueue.async { [weak self] in
             let running = Self.detectRunningAgents()
+            let scannedTelemetry = scanner.scanAll()
             var next: [IslandAgent: AgentProviderSnapshot] = [:]
             var autoConnectedNames: [String] = []
 
@@ -713,11 +772,41 @@ final class AgentFeed: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.snapshots = next
+                self.telemetry = scannedTelemetry
+                self.lastTelemetryRefresh = Date()
                 if !autoConnectedNames.isEmpty {
                     self.flashStatus("Auto-connected \(autoConnectedNames.joined(separator: ", "))")
                 }
             }
         }
+    }
+
+    func refreshTelemetry() {
+        let demo = ProcessInfo.processInfo.environment["KRAMAISLAND_DEMO"] == "1"
+        if demo {
+            telemetry = AgentTelemetryScanner.demoSnapshots()
+            lastTelemetryRefresh = Date()
+            return
+        }
+        let scanner = self.telemetryScanner
+        ioQueue.async { [weak self] in
+            let scanned = scanner.scanAll()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.telemetry = scanned
+                self.lastTelemetryRefresh = Date()
+            }
+        }
+    }
+
+    private func scheduleDebouncedTelemetryRefresh() {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        pendingTelemetryRefresh?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.refreshTelemetry()
+        }
+        pendingTelemetryRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
     }
 
     func autoConnectDetectedProviders() {
@@ -963,10 +1052,14 @@ final class AgentFeed: ObservableObject {
         let today = Calendar.current.startOfDay(for: now)
         let cutoff = Calendar.current.date(byAdding: .day, value: -6, to: today) ?? today
         usage = usage.filter { $0.key >= cutoff }
-        if stage == .finishedTool { usage[today, default: AgentDay()].tools += 1 }
+        if stage == .finishedTool {
+            usage[today, default: AgentDay()].tools += 1
+            scheduleDebouncedTelemetryRefresh()
+        }
         if stage == .stopped {
             usage[today, default: AgentDay()].turns += 1
             onTurnFinished?(provider, current.tools)
+            scheduleDebouncedTelemetryRefresh()
         }
     }
 
@@ -979,6 +1072,7 @@ final class AgentFeed: ObservableObject {
     func clear() { progress = [:]; sessions = []; usage = [:] }
 
     deinit {
+        pendingTelemetryRefresh?.cancel()
         if let observer { DistributedNotificationCenter.default().removeObserver(observer) }
     }
 }
@@ -996,8 +1090,10 @@ struct AgentWorkspace: View {
 
     @State private var page: Page
     @State private var copied: IslandAgent?
+    @State private var now = Date()
     @Namespace private var tabMotion
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let resetClock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     init(feed: AgentFeed, initialPage: Page = .live) {
         self.feed = feed
@@ -1043,23 +1139,54 @@ struct AgentWorkspace: View {
         .padding(.vertical, 4)
         .animation(reduceMotion || Motion.reduce ? nil : Motion.quick, value: page)
         .animation(reduceMotion || Motion.reduce ? nil : Motion.quick, value: feed.lastSyncMessage)
-        .onAppear { feed.refreshConnections(allowAutoConnect: true) }
+        .onReceive(resetClock) { now = $0 }
+        .onAppear {
+            now = Date()
+            feed.refreshConnections(allowAutoConnect: true)
+        }
     }
 
     // MARK: - Header & Frosted Segmented Tabs
 
     private var headerBar: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Text("Agents")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(UI.primaryText)
+                        .fixedSize(horizontal: true, vertical: false)
                     headerStatusPill
+                        .fixedSize(horizontal: true, vertical: false)
                 }
+                Spacer(minLength: 6)
+                segmentedTabs(horizontalPadding: 10)
+                    .fixedSize(horizontal: true, vertical: false)
+                refreshButton
             }
-            Spacer(minLength: 6)
-            segmentedTabs
+
+            HStack(spacing: 6) {
+                Text("Agents")
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(UI.primaryText)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 4)
+                segmentedTabs(horizontalPadding: 7.5)
+                    .fixedSize(horizontal: true, vertical: false)
+                refreshButton
+            }
+        }
+    }
+
+    private var refreshButton: some View {
+        IconButton(
+            symbol: "arrow.clockwise",
+            size: 24,
+            help: "Refresh AI models, token usage, and quota resets"
+        ) {
+            Feedback.tap()
+            now = Date()
+            feed.refreshConnections(allowAutoConnect: false)
         }
     }
 
@@ -1077,7 +1204,7 @@ struct AgentWorkspace: View {
         return CompactStatusPill(text: text, dotColor: dotColor, emphasized: active > 0 || connected > 0)
     }
 
-    private var segmentedTabs: some View {
+    private func segmentedTabs(horizontalPadding: CGFloat) -> some View {
         HStack(spacing: 2) {
             ForEach(Page.allCases, id: \.self) { tab in
                 let selected = page == tab
@@ -1088,7 +1215,8 @@ struct AgentWorkspace: View {
                     Text(tab.rawValue)
                         .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? UI.primaryText : UI.secondaryText)
-                        .padding(.horizontal, 10)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, horizontalPadding)
                         .frame(height: 24)
                         .background {
                             if selected {
@@ -1108,10 +1236,16 @@ struct AgentWorkspace: View {
         .overlay(Capsule().strokeBorder(UI.insetSurfaceEdge, lineWidth: 0.65))
     }
 
-    // MARK: - Live Progress Overview
+    // MARK: - Live Progress, Token Usage & Quota Overview
 
     private var liveOverview: some View {
         VStack(alignment: .leading, spacing: 8) {
+            let todayTokens = feed.totalTodayTokens
+            let soonestReset = feed.soonestActiveReset(now: now)
+            if todayTokens > 0 || soonestReset != nil {
+                telemetrySummaryStrip(todayTokens: todayTokens, soonestReset: soonestReset)
+            }
+
             let unconnected = feed.detectedUnconnectedProviders
             if unconnected.count > 1 {
                 HStack(spacing: 8) {
@@ -1149,7 +1283,7 @@ struct AgentWorkspace: View {
 
             if !feed.sessions.isEmpty || !feed.usage.isEmpty {
                 HStack(spacing: 8) {
-                    Text("Today · \(todayStats.tools) \(todayStats.tools == 1 ? "tool" : "tools") · \(todayStats.turns) \(todayStats.turns == 1 ? "turn" : "turns")")
+                    Text("Session hooks · \(todayStats.tools) \(todayStats.tools == 1 ? "tool" : "tools") · \(todayStats.turns) \(todayStats.turns == 1 ? "turn" : "turns")")
                         .font(.system(size: 10, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(UI.tertiaryText)
@@ -1171,59 +1305,316 @@ struct AgentWorkspace: View {
         }
     }
 
-    private func liveProviderCard(_ provider: IslandAgent) -> some View {
-        let current = feed.progress[provider]
-        let snap = feed.snapshots[provider] ?? AgentProviderSnapshot()
-        let activeSession = feed.sessions.first { $0.provider == provider && $0.progress.stage.isActive }
-        let isWorking = current?.stage.isActive == true
+    private func telemetrySummaryStrip(
+        todayTokens: Int,
+        soonestReset: (provider: IslandAgent, quota: AgentQuotaWindow)?
+    ) -> some View {
+        let weekTokens = feed.totalWeekTokens
+        return ViewThatFits(in: .horizontal) {
+            summaryStripRow(todayTokens: todayTokens, weekTokens: weekTokens, soonestReset: soonestReset, compact: false)
+            summaryStripRow(todayTokens: todayTokens, weekTokens: weekTokens, soonestReset: soonestReset, compact: true)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7.5)
+        .background(UI.insetSurfaceFill, in: RoundedRectangle(cornerRadius: UI.tileRadius + 2, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: UI.tileRadius + 2, style: .continuous)
+                .strokeBorder(UI.insetSurfaceEdge, lineWidth: 0.65)
+        )
+    }
 
-        return HStack(spacing: 11) {
-            ZStack {
-                IconBadge(symbol: provider.symbol, tint: provider.tint, size: 34)
-                if isWorking {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(provider.tint.opacity(0.65), lineWidth: 1.1)
-                        .frame(width: 34, height: 34)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 5.5) {
-                        Text(provider.name)
-                            .font(.system(size: 12.5, weight: .semibold))
+    private func summaryStripRow(
+        todayTokens: Int,
+        weekTokens: Int,
+        soonestReset: (provider: IslandAgent, quota: AgentQuotaWindow)?,
+        compact: Bool
+    ) -> some View {
+        HStack(spacing: compact ? 8 : 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "gauge.with.dots.needle.33percent")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(UI.info)
+                VStack(alignment: .leading, spacing: 0.5) {
+                    Text("TODAY")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .tracking(0.55)
+                        .foregroundStyle(UI.tertiaryText)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(todayTokens > 0 ? "\(AgentTokenFormatter.compact(todayTokens)) tok" : "0 tok")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
                             .foregroundStyle(UI.primaryText)
                             .fixedSize(horizontal: true, vertical: false)
-
-                        providerStatePill(provider: provider, current: current, snap: snap)
-                            .fixedSize(horizontal: true, vertical: false)
-
-                        if let project = current?.project {
-                            CompactStatusPill(symbol: "folder", text: project)
+                        if !compact && weekTokens > todayTokens {
+                            Text("· \(AgentTokenFormatter.compact(weekTokens)) 7d")
+                                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(UI.tertiaryText)
                                 .fixedSize(horizontal: true, vertical: false)
                         }
                     }
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
 
-                    HStack(spacing: 5.5) {
-                        Text(provider.name)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(UI.primaryText)
-                            .lineLimit(1)
-                            .layoutPriority(2)
+            Spacer(minLength: 6)
 
-                        providerStatePill(provider: provider, current: current, snap: snap)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .layoutPriority(1)
+            if let soonestReset, let shortTime = soonestReset.quota.shortRemaining(now: now) {
+                let used = soonestReset.quota.effectiveUsedPercent(now: now)
+                let resetTint = AgentTokenFormatter.quotaTint(for: used, providerTint: soonestReset.provider.tint)
+                HStack(spacing: 5.5) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(resetTint)
+                    VStack(alignment: .trailing, spacing: 0.5) {
+                        Text("NEXT RESET")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .tracking(0.55)
+                            .foregroundStyle(UI.tertiaryText)
+                        HStack(spacing: 4) {
+                            Text(compact ? soonestReset.provider.shortName : soonestReset.provider.name)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(UI.secondaryText)
+                            Text("· \(shortTime)")
+                                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(UI.primaryText)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .help(resetTooltip(for: soonestReset.provider, quota: soonestReset.quota))
+            }
+        }
+    }
+
+    private func liveProviderCard(_ provider: IslandAgent) -> some View {
+        let current = feed.progress[provider]
+        let snap = feed.snapshots[provider] ?? AgentProviderSnapshot()
+        let usage = feed.telemetry[provider]
+        let activeSession = feed.sessions.first { $0.provider == provider && $0.progress.stage.isActive }
+        let isWorking = current?.stage.isActive == true
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 11) {
+                ZStack {
+                    IconBadge(symbol: provider.symbol, tint: provider.tint, size: 34)
+                    if isWorking {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(provider.tint.opacity(0.65), lineWidth: 1.1)
+                            .frame(width: 34, height: 34)
                     }
                 }
 
-                liveSubtitle(provider: provider, current: current, snap: snap)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 3) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5.5) {
+                            Text(provider.name)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(UI.primaryText)
+                                .fixedSize(horizontal: true, vertical: false)
 
-            trailingControl(provider: provider, current: current, activeSession: activeSession, snap: snap)
+                            if let modelName = usage?.displayModel {
+                                modelBadge(modelName, plan: usage?.planLabel)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+
+                            providerStatePill(provider: provider, current: current, snap: snap)
+                                .fixedSize(horizontal: true, vertical: false)
+
+                            if let project = current?.project {
+                                CompactStatusPill(symbol: "folder", text: project)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                        }
+
+                        HStack(spacing: 5.5) {
+                            Text(provider.name)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(UI.primaryText)
+                                .fixedSize(horizontal: true, vertical: false)
+
+                            if let modelName = usage?.displayModel {
+                                modelBadge(modelName, plan: nil)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+
+                            providerStatePill(provider: provider, current: current, snap: snap)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+
+                        if let modelName = usage?.displayModel {
+                            HStack(spacing: 5.5) {
+                                Text(provider.name)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(UI.primaryText)
+                                    .fixedSize(horizontal: true, vertical: false)
+
+                                modelBadge(modelName, plan: nil)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+
+                            HStack(spacing: 5) {
+                                Text(provider.shortName)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(UI.primaryText)
+                                    .fixedSize(horizontal: true, vertical: false)
+
+                                modelBadge(modelName, plan: nil)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                        }
+
+                        HStack(spacing: 5.5) {
+                            Text(provider.name)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(UI.primaryText)
+                                .lineLimit(1)
+                                .layoutPriority(2)
+
+                            providerStatePill(provider: provider, current: current, snap: snap)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .layoutPriority(1)
+                        }
+                    }
+
+                    liveSubtitle(provider: provider, current: current, snap: snap, usage: usage)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                trailingControl(provider: provider, current: current, activeSession: activeSession, snap: snap)
+            }
+
+            if let usage, let quota = usage.primaryQuota {
+                quotaFooter(provider: provider, usage: usage, primary: quota)
+            }
         }
         .islandCard(padding: 10, tint: isWorking ? provider.tint : nil)
+    }
+
+    private func modelBadge(_ model: String, plan: String?) -> some View {
+        HStack(spacing: 3.5) {
+            Text(model)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(UI.primaryText.opacity(0.88))
+            if let plan, !plan.isEmpty {
+                Text("· \(plan)")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(UI.tertiaryText)
+            }
+        }
+        .padding(.horizontal, 6.5)
+        .frame(height: 17)
+        .background(UI.glassControlGradient(hovering: false), in: Capsule())
+        .overlay(Capsule().strokeBorder(UI.controlEdge, lineWidth: 0.55))
+    }
+
+    @ViewBuilder
+    private func quotaFooter(provider: IslandAgent, usage: AgentUsageSnapshot, primary: AgentQuotaWindow) -> some View {
+        let usedPct = primary.effectiveUsedPercent(now: now)
+        let countdown = primary.countdownText(now: now)
+        let fillColor = AgentTokenFormatter.quotaTint(for: usedPct, providerTint: provider.tint)
+
+        VStack(alignment: .leading, spacing: 5) {
+            HairlineDivider()
+
+            if let usedPct {
+                // Exact provider quota bar (e.g. Codex 5h + Weekly limits with exact reset timestamp)
+                GeometryReader { geo in
+                    let fraction = CGFloat(min(1.0, max(0.0, usedPct / 100.0)))
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(UI.track)
+                        Capsule()
+                            .fill(fillColor)
+                            .frame(width: max(usedPct > 0 ? 4 : 0, geo.size.width * fraction))
+                    }
+                }
+                .frame(height: 4)
+            }
+
+            HStack(spacing: 6) {
+                if let usedPct {
+                    HStack(spacing: 5) {
+                        Text("\(primary.label) · \(Int(usedPct.rounded()))%")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(usedPct >= 85 ? UI.semanticCritical : UI.primaryText.opacity(0.88))
+
+                        if let secondary = usage.secondaryQuota,
+                           let secPct = secondary.effectiveUsedPercent(now: now) {
+                            Text("· \(secondary.label) \(Int(secPct.rounded()))%")
+                                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(UI.tertiaryText)
+                                .help(resetTooltip(for: provider, quota: secondary))
+                        }
+                    }
+                    .lineLimit(1)
+                } else {
+                    let windowTotal = !usage.windowTokens.isEmpty ? usage.windowTokens.total : usage.todayTokens.total
+                    HStack(spacing: 4.5) {
+                        Text(primary.label)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(UI.secondaryText)
+                        if windowTotal > 0 {
+                            Text("· \(AgentTokenFormatter.compact(windowTotal)) tok")
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(UI.primaryText.opacity(0.86))
+                        }
+                    }
+                    .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                if let countdown {
+                    HStack(spacing: 3.5) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(UI.tertiaryText)
+                        Text(countdown)
+                            .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(UI.secondaryText)
+                    }
+                    .lineLimit(1)
+                    .help(resetTooltip(for: provider, quota: primary))
+                }
+            }
+        }
+    }
+
+    private func resetTooltip(for provider: IslandAgent, quota: AgentQuotaWindow) -> String {
+        var parts = ["\(provider.name) \(quota.label)"]
+        if let pct = quota.effectiveUsedPercent(now: now) {
+            parts.append("\(Int(pct.rounded()))% used")
+        }
+        if let clock = quota.resetClockLabel(now: now) {
+            parts.append("Resets \(clock)")
+        } else if quota.isReset(now: now) {
+            parts.append("Window reset and ready")
+        }
+        if !quota.isExactFromProvider {
+            parts.append("Estimated from local session timestamps")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func tokenBreakdownTooltip(_ usage: AgentUsageSnapshot) -> String {
+        let t = !usage.todayTokens.isEmpty ? usage.todayTokens : usage.sessionTokens
+        var parts = [
+            "Input \(AgentTokenFormatter.compact(t.input))",
+            "Output \(AgentTokenFormatter.compact(t.output))",
+        ]
+        if t.cached > 0 { parts.append("Cached \(AgentTokenFormatter.compact(t.cached))") }
+        if t.reasoning > 0 { parts.append("Reasoning \(AgentTokenFormatter.compact(t.reasoning))") }
+        if let used = usage.contextUsedTokens, let maxCtx = usage.contextWindowTokens {
+            parts.append("Context \(AgentTokenFormatter.compact(used)) / \(AgentTokenFormatter.compact(maxCtx))")
+        }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -1248,24 +1639,123 @@ struct AgentWorkspace: View {
     }
 
     @ViewBuilder
-    private func liveSubtitle(provider: IslandAgent, current: AgentProgress?, snap: AgentProviderSnapshot) -> some View {
+    private func liveSubtitle(
+        provider: IslandAgent,
+        current: AgentProgress?,
+        snap: AgentProviderSnapshot,
+        usage: AgentUsageSnapshot?
+    ) -> some View {
         if let current {
-            HStack(spacing: 4.5) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4.5) {
+                    Text(current.statusSummary)
+                        .foregroundStyle(current.stage.isActive ? UI.primaryText.opacity(0.88) : UI.secondaryText)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text("·")
+                        .foregroundStyle(UI.tertiaryText)
+                    Text(current.tools == 1 ? "1 tool" : "\(current.tools) tools")
+                        .monospacedDigit()
+                        .foregroundStyle(UI.secondaryText)
+                        .fixedSize(horizontal: true, vertical: false)
+                    if let usage, !usage.sessionTokens.isEmpty {
+                        Text("· \(AgentTokenFormatter.compact(usage.sessionTokens.total)) tok")
+                            .monospacedDigit()
+                            .foregroundStyle(UI.secondaryText)
+                            .fixedSize(horizontal: true, vertical: false)
+                    } else {
+                        Text("·")
+                            .foregroundStyle(UI.tertiaryText)
+                        Text(current.date, style: .time)
+                            .monospacedDigit()
+                            .foregroundStyle(UI.tertiaryText)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+
+                HStack(spacing: 4.5) {
+                    Text(current.statusSummary)
+                        .foregroundStyle(current.stage.isActive ? UI.primaryText.opacity(0.88) : UI.secondaryText)
+                        .fixedSize(horizontal: true, vertical: false)
+                    if let usage, !usage.sessionTokens.isEmpty {
+                        Text("· \(AgentTokenFormatter.compact(usage.sessionTokens.total)) tok")
+                            .monospacedDigit()
+                            .foregroundStyle(UI.secondaryText)
+                            .fixedSize(horizontal: true, vertical: false)
+                    } else {
+                        Text("· \(current.tools == 1 ? "1 tool" : "\(current.tools) tools")")
+                            .monospacedDigit()
+                            .foregroundStyle(UI.secondaryText)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+
                 Text(current.statusSummary)
                     .foregroundStyle(current.stage.isActive ? UI.primaryText.opacity(0.88) : UI.secondaryText)
-                Text("·")
-                    .foregroundStyle(UI.tertiaryText)
-                Text(current.tools == 1 ? "1 tool" : "\(current.tools) tools")
-                    .monospacedDigit()
-                    .foregroundStyle(UI.secondaryText)
-                Text("·")
-                    .foregroundStyle(UI.tertiaryText)
-                Text(current.date, style: .time)
-                    .monospacedDigit()
-                    .foregroundStyle(UI.tertiaryText)
+                    .lineLimit(1)
             }
             .font(.system(size: 10.5, weight: .medium))
-            .lineLimit(1)
+        } else if let usage, !usage.sessionTokens.isEmpty || !usage.todayTokens.isEmpty || !usage.weekTokens.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4.5) {
+                    if !usage.sessionTokens.isEmpty {
+                        Text("\(AgentTokenFormatter.compact(usage.sessionTokens.total)) session")
+                            .foregroundStyle(UI.primaryText.opacity(0.84))
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    if !usage.todayTokens.isEmpty {
+                        if !usage.sessionTokens.isEmpty {
+                            Text("·").foregroundStyle(UI.tertiaryText)
+                        }
+                        Text("\(AgentTokenFormatter.compact(usage.todayTokens.total)) today")
+                            .foregroundStyle(UI.secondaryText)
+                            .fixedSize(horizontal: true, vertical: false)
+                    } else if !usage.weekTokens.isEmpty {
+                        if !usage.sessionTokens.isEmpty {
+                            Text("·").foregroundStyle(UI.tertiaryText)
+                        }
+                        Text("\(AgentTokenFormatter.compact(usage.weekTokens.total)) 7d")
+                            .foregroundStyle(UI.secondaryText)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    if let ctxFrac = usage.contextFillFraction {
+                        Text("· Ctx \(Int((ctxFrac * 100).rounded()))%")
+                            .foregroundStyle(ctxFrac >= 0.8 ? UI.semanticWarning : UI.tertiaryText)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+
+                HStack(spacing: 4.5) {
+                    if !usage.todayTokens.isEmpty {
+                        Text("\(AgentTokenFormatter.compact(usage.todayTokens.total)) today")
+                            .foregroundStyle(UI.primaryText.opacity(0.84))
+                            .fixedSize(horizontal: true, vertical: false)
+                    } else if !usage.sessionTokens.isEmpty {
+                        Text("\(AgentTokenFormatter.compact(usage.sessionTokens.total)) session")
+                            .foregroundStyle(UI.primaryText.opacity(0.84))
+                            .fixedSize(horizontal: true, vertical: false)
+                    } else {
+                        Text("\(AgentTokenFormatter.compact(usage.weekTokens.total)) 7d")
+                            .foregroundStyle(UI.primaryText.opacity(0.84))
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    if let ctxFrac = usage.contextFillFraction {
+                        Text("· Ctx \(Int((ctxFrac * 100).rounded()))%")
+                            .foregroundStyle(ctxFrac >= 0.8 ? UI.semanticWarning : UI.tertiaryText)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+
+                Text(
+                    !usage.todayTokens.isEmpty
+                        ? "\(AgentTokenFormatter.compact(usage.todayTokens.total)) today"
+                        : "\(AgentTokenFormatter.compact(usage.weekTokens.total)) 7d"
+                )
+                .foregroundStyle(UI.primaryText.opacity(0.84))
+                .lineLimit(1)
+            }
+            .font(.system(size: 10.5, weight: .medium, design: .rounded))
+            .monospacedDigit()
+            .help(tokenBreakdownTooltip(usage))
         } else {
             let text: String = {
                 switch snap.status {
