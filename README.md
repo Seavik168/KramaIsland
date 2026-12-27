@@ -4,7 +4,7 @@
   <p><strong>A native, 120 fps Dynamic Island for macOS — media, volume, window tiling, notifications, clipboard &amp; launcher in one seamless obsidian surface.</strong></p>
 
   <p>
-    <a href="https://github.com/Seavik168/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.33-0A84FF?style=flat-square" alt="Version 1.6.33" /></a>
+    <a href="https://github.com/Seavik168/KramaIsland/releases"><img src="https://img.shields.io/badge/version-1.6.34-0A84FF?style=flat-square" alt="Version 1.6.34" /></a>
     <img src="https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
     <img src="https://img.shields.io/badge/architecture-Apple%20Silicon-111827?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/Swift-6.2%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.2+" />
@@ -50,7 +50,7 @@ Hover to preview Home without taking keyboard focus. Click to keep it open. The 
 - **Focus Timer** remembers separate Focus and Break durations. Click the time for presets or drag the ruler from 1 to 60 minutes. The speaker toggles the chime. The stopwatch button starts a separate count. Right-click the stopwatch for lap times. Repeat a finished countdown from its alert.
 - **Calendar** pairs the agenda with the selected month on wide panels. Select a day to view its events. Click the month heading to return to today. With Calendar access, use **+** to save a new event to your default calendar.
 - **Shelf** accepts dropped files, folders and images. Right-click a file to pin it across launches. Locate a missing item to update its reference. The history button reveals recent files, apps and clipboard tools. Removing a reference leaves the file on disk. **Pocket** keeps a separate copy in Downloads. **Convert** exports a new file. Right-click for Quick Look or to run a pinned Shortcut with the file.
-- **Agents** automatically discovers and connects local **Codex**, **Claude Code**, and **Gemini CLI** configs while preserving existing settings and third-party hooks (with one-time `.kramaisland.bak` backups), showing live tool/project activity, 7-day charts, and optional Touch ID permission review. See [setup and data handling](architecture/workspace-review.md#agents).
+- **Agents** automatically discovers and connects local **Codex**, **Claude Code**, and **Gemini CLI** configs while preserving existing settings and third-party hooks (with one-time `.kramaisland.bak` backups), showing active AI model pills, real local token usage (session, today, 7-day, Input/Output/Cached/Reasoning breakdowns, and context fill %), live quota bars and reset countdowns, 7-day token/tool charts, and optional Touch ID permission review—100% on-device without reading credentials or prompts. See [setup and data handling](architecture/workspace-review.md#agents).
 - **Tasks** supports adding, renaming, checking off and reopening items. **Quick Notes** supports Markdown, inline editing on Home and the floating script prompter. Choose **Prompt** in a note for speed, mirror and voice following. The microphone in the note editor lets you review dictation before adding it.
 - **Terminal** opens with ⌘9. Click **Start** for a local zsh session that stays available when you switch tabs.
 - **Inbox** can hand a draft to Messages. Choose recipients and send from the macOS composer.
@@ -132,20 +132,20 @@ swift run
 For native Live Activities, build the app bundle with Xcode 27.3 or later. A bare `swift run` uses the in-app timer. The host still targets macOS 13, and only the WidgetKit extension requires macOS 27.3.
 
 ```bash
-scripts/make-dmg.sh 1.6.33 --app-only   # prints the signed app path under .build
+scripts/make-dmg.sh 1.6.34 --app-only   # prints the signed app path under .build
 ```
 
 To build a signed `.app` bundle and distributable `.dmg`:
 
 ```bash
 scripts/signing-identity.sh   # one-time setup: creates stable "KramaIsland Developer" cert
-scripts/make-dmg.sh 1.6.33    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
+scripts/make-dmg.sh 1.6.34    # builds dist/KramaIsland.app and dist/KramaIsland.dmg
 ```
 
 To publish a new release so every user automatically receives an update alert:
 
 ```bash
-scripts/release.sh 1.6.33      # builds, signs, pushes, and publishes GitHub Release with DMG
+scripts/release.sh 1.6.34      # builds, signs, pushes, and publishes GitHub Release with DMG
 ```
 
 For a new version, use a Git signing key registered with the publishing account on GitHub. After merging each repository’s release commit, run the app repository’s `scripts/sign-release-tag.sh vX.Y.Z <merge-commit>` from that checkout. The helper accepts a tag once GitHub verifies its signature and target. Use `gh release create --verify-tag` when publishing manually.
@@ -206,7 +206,7 @@ Permissions depend on the modules you enable. Notes and tasks are local JSON fil
 | **System & App Protection Override** (Accessibility on earlier systems) | Window tiling, live banners, global shortcuts, volume and browser media keys | On 27.3, choosing individual apps allows targeted window control. If key interception is unavailable, the standard macOS volume popup remains available. |
 | **Full Disk Access** | Optional Notification Center history | On 27.3, select KramaIsland and choose the folder containing the notification database. Use **Settings ▸ Notifications** or **Privacy** to locate it. Live banners can work independently. |
 | **Calendar** | Next upcoming meeting & one-click Join links | Requested only when enabled |
-| **Location** | Local Weather | Load or Refresh sends coordinates rounded to two decimal places to Open-Meteo. Hovering alone makes no forecast request. |
+| **Location** | Local Weather | Load once or opt in to updates every 30 minutes while Weather is open. Requests send coordinates rounded to two decimal places to Open-Meteo. Hover previews use saved data. The last forecast is reusable for six hours. Turning Weather off clears it and disables automatic updates. |
 | **Camera** | Camera Mirror | Requested on demand when you open Camera Mirror. |
 | **Microphone & Speech Recognition** | Quick Note dictation & Voice-Following Teleprompter | On-device speech recognition requested only when started. |
 | **System Audio Recording** | Optional Real-time Audio Spectrum (macOS 14.2+) | Private Core Audio tap; audio samples are never saved or uploaded. |

@@ -26,8 +26,8 @@ static const char kramaisland_info_plist[] =
 "  <key>NSAudioCaptureUsageDescription</key><string>Animate music bars using system audio during playback. Audio is processed locally and never saved.</string>\n"
 "  <key>NSMicrophoneUsageDescription</key><string>Use the microphone when you start voice following or note dictation.</string>\n"
 "  <key>NSSpeechRecognitionUsageDescription</key><string>Recognize speech on this Mac for note dictation and teleprompter scrolling.</string>\n"
-"  <key>NSLocationWhenInUseUsageDescription</key><string>When you load or refresh Weather, KramaIsland sends rounded coordinates to Open-Meteo for a local forecast.</string>\n"
-"  <key>NSLocationUsageDescription</key><string>When you load or refresh Weather, KramaIsland sends rounded coordinates to Open-Meteo for a local forecast.</string>\n"
+"  <key>NSLocationWhenInUseUsageDescription</key><string>KramaIsland sends rounded coordinates to Open-Meteo when you load Weather or use optional automatic updates.</string>\n"
+"  <key>NSLocationUsageDescription</key><string>KramaIsland sends rounded coordinates to Open-Meteo when you load Weather or use optional automatic updates.</string>\n"
 "  <key>NSBluetoothAlwaysUsageDescription</key><string>KramaIsland shows when AirPods and other Bluetooth devices connect.</string>\n"
 "</dict></plist>\n";
 

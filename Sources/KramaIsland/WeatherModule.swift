@@ -1,22 +1,30 @@
+import Combine
 import CoreLocation
 import Foundation
-import SwiftUI
 
-struct IslandWeather: Equatable {
-    struct Hour: Identifiable, Equatable {
-        let id: String
-        let time: String
+struct IslandWeather: Codable, Equatable {
+    struct Hour: Identifiable, Codable, Equatable {
+        var id: Date { time }
+        let time: Date
         let temperature: Double
         let code: Int
-        let precipitationChance: Int
+        let isDay: Bool
+        let precipitationChance: Int?
+
+        var symbol: String { IslandWeather.symbol(for: code, isDay: isDay) }
     }
 
+    let updatedAt: Date
     let temperature: Double
     let apparentTemperature: Double
     let code: Int
     let windSpeed: Double
     let isDay: Bool
     let hours: [Hour]
+
+    func upcoming(at date: Date) -> [Hour] {
+        Array(hours.lazy.filter { $0.time >= date }.prefix(6))
+    }
 
     var symbol: String { Self.symbol(for: code, isDay: isDay) }
     var description: String { Self.description(for: code) }
@@ -51,181 +59,292 @@ struct IslandWeather: Equatable {
     }
 }
 
-/// Only an explicit Load or Refresh action starts a request. Opening Home and receiving
-/// the initial authorization callback must never send coordinates.
+protocol WeatherSettings: AnyObject {
+    var weatherEnabled: Bool { get }
+    var weatherAutoRefresh: Bool { get set }
+    var weatherCache: Data? { get set }
+}
+
+extension AppSettings: WeatherSettings {
+    var weatherCache: Data? {
+        get { UserDefaults.standard.data(forKey: "weatherForecast") }
+        set { UserDefaults.standard.set(newValue, forKey: "weatherForecast") }
+    }
+}
+
+/// One request at a time across Home and Controls. A location grant alone is never
+/// consent to send coordinates. Only explicit actions can prompt for permission.
 final class WeatherModule: NSObject, ObservableObject, CLLocationManagerDelegate {
+    enum Phase: Equatable {
+        case idle, authorizing, locating, fetching, denied, locationFailed, forecastFailed
+
+        var isLoading: Bool { self == .authorizing || self == .locating || self == .fetching }
+        var failed: Bool { self == .locationFailed || self == .forecastFailed }
+    }
+
+    static let refreshInterval: TimeInterval = 30 * 60
+    private static let retryInterval: TimeInterval = 5 * 60
+    private static let cacheLifetime: TimeInterval = 6 * 60 * 60
+
     @Published private(set) var weather: IslandWeather?
-    @Published private(set) var message = "Load with approximate location via Open-Meteo"
-    @Published private(set) var isLoading = false
+    @Published private(set) var phase = Phase.idle
+    var automaticUpdates: Bool { settings.weatherAutoRefresh }
 
-    private let locationManager = CLLocationManager()
-    private var task: URLSessionDataTask?
+    private let settings: WeatherSettings
+    private let locationManager: CLLocationManager
+    private let load: (URL) async throws -> Data
+    private let now: () -> Date
+    private var task: Task<Void, Never>?
     private var lastLocation: CLLocation?
-    private var awaitingPermission = false
-    private var requestID = UUID()
+    private var failedAt: Date?
+    private var automaticRequest = false
 
-    override init() {
+    init(settings: WeatherSettings = AppSettings.shared, locationManager: CLLocationManager = CLLocationManager(),
+         now: @escaping () -> Date = Date.init, load: @escaping (URL) async throws -> Data = OpenMeteo.load) {
+        self.settings = settings
+        self.locationManager = locationManager
+        self.now = now
+        self.load = load
         super.init()
-        locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        locationManager.delegate = self
+        if !settings.weatherEnabled {
+            stop()
+        } else if let data = settings.weatherCache {
+            if authorized, let saved = try? JSONDecoder().decode(IslandWeather.self, from: data),
+               Self.isUsable(saved, at: now()) {
+                weather = saved
+            } else {
+                settings.weatherCache = nil
+            }
+        }
+    }
+
+    private var authorized: Bool {
+        locationManager.authorizationStatus == .authorizedAlways
+    }
+
+    private var requestAllowed: Bool {
+        settings.weatherEnabled && authorized && (!automaticRequest || settings.weatherAutoRefresh)
+    }
+
+    private static func isUsable(_ forecast: IslandWeather, at date: Date) -> Bool {
+        (0..<cacheLifetime).contains(date.timeIntervalSince(forecast.updatedAt))
+    }
+
+    /// Driven by the existing Shade clock only while a weather surface is presented.
+    func updateIfNeeded(preview: Bool) {
+        let date = now()
+        if let weather, !Self.isUsable(weather, at: date) {
+            self.weather = nil
+            settings.weatherCache = nil
+        }
+        guard !preview, settings.weatherEnabled, automaticUpdates, authorized,
+              !phase.isLoading else { return }
+        if let weather, date.timeIntervalSince(weather.updatedAt) < Self.refreshInterval { return }
+        if let failedAt, (0..<Self.retryInterval).contains(date.timeIntervalSince(failedAt)) { return }
+        start(automatic: true)
+    }
+
+    func enableAutomaticUpdates() {
+        guard settings.weatherEnabled, !phase.isLoading else { return }
+        settings.weatherAutoRefresh = true
+        refresh()
     }
 
     func refresh() {
-        guard AppSettings.shared.weatherEnabled, !isLoading else { return }
-        guard CLLocationManager.locationServicesEnabled() else {
-            message = "Location Services is turned off"
-            return
-        }
+        start(automatic: false)
+    }
+
+    private func start(automatic: Bool) {
+        guard settings.weatherEnabled, !phase.isLoading else { return }
+        automaticRequest = automatic
         switch locationManager.authorizationStatus {
-        case .authorizedAlways, .authorizedWhenInUse:
-            if let lastLocation, Date().timeIntervalSince(lastLocation.timestamp) < 15 * 60 {
+        case .authorizedAlways:
+            if let lastLocation, (0..<15 * 60).contains(now().timeIntervalSince(lastLocation.timestamp)) {
                 fetch(for: lastLocation)
             } else {
-                isLoading = true
-                message = "Finding your location…"
+                phase = .locating
                 locationManager.requestLocation()
             }
         case .notDetermined:
-            message = "Allow location to show your forecast"
-            awaitingPermission = true
+            guard !automatic else { return }
+            phase = .authorizing
             locationManager.requestWhenInUseAuthorization()
-        case .denied, .restricted:
-            message = "Allow location in System Settings to load weather"
-        @unknown default:
-            message = "Location permission is unavailable"
+        default:
+            stop()
+            phase = .denied
         }
     }
 
-    func stop() {
-        awaitingPermission = false
-        requestID = UUID()
+    func cancelAutomaticUpdate() {
+        if automaticRequest && phase.isLoading { cancel() }
+    }
+
+    private func cancel() {
         task?.cancel()
         task = nil
+        if phase == .locating { locationManager.stopUpdatingLocation() }
+        automaticRequest = false
+        phase = .idle
+    }
+
+    func stop() {
+        cancel()
         lastLocation = nil
         weather = nil
-        isLoading = false
-        message = "Load with approximate location via Open-Meteo"
+        failedAt = nil
+        settings.weatherCache = nil
+        if settings.weatherAutoRefresh { settings.weatherAutoRefresh = false }
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard settings.weatherEnabled else { return }
         switch manager.authorizationStatus {
         case .restricted, .denied:
             stop()
-            message = "Allow location in System Settings to load weather"
-        case .authorizedAlways, .authorizedWhenInUse:
-            if awaitingPermission {
-                awaitingPermission = false
+            phase = .denied
+        case .authorizedAlways:
+            if phase == .authorizing {
+                phase = .idle
                 refresh()
+            } else if phase == .denied {
+                phase = .idle
             }
-        default: break
+        case .notDetermined:
+            if phase != .authorizing, weather != nil || phase.isLoading { stop() }
+        @unknown default: stop()
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard isLoading, task == nil, AppSettings.shared.weatherEnabled, let location = locations.last else { return }
+        guard phase == .locating else { return }
+        guard requestAllowed else {
+            cancel()
+            return
+        }
+        guard let location = locations.last, location.horizontalAccuracy >= 0,
+              CLLocationCoordinate2DIsValid(location.coordinate) else {
+            fail(.locationFailed)
+            return
+        }
         lastLocation = location
         fetch(for: location)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        guard isLoading, task == nil else { return }
-        isLoading = false
-        message = "Could not find your location"
+        guard phase == .locating else { return }
+        fail(.locationFailed)
+    }
+
+    private func fail(_ reason: Phase) {
+        failedAt = now()
+        phase = reason
     }
 
     private func fetch(for location: CLLocation) {
+        guard let url = OpenMeteo.url(for: location.coordinate) else {
+            fail(.forecastFailed)
+            return
+        }
+        phase = .fetching
+        task = Task { @MainActor [weak self, load] in
+            guard let self, !Task.isCancelled else { return }
+            guard self.requestAllowed else { self.cancel(); return }
+            let data = try? await load(url)
+            guard !Task.isCancelled else { return }
+            self.task = nil
+            guard self.requestAllowed else {
+                self.cancel()
+                return
+            }
+            guard let data, let forecast = try? OpenMeteo.decode(data, at: self.now()) else {
+                self.fail(.forecastFailed)
+                return
+            }
+            self.weather = forecast
+            self.settings.weatherCache = try? JSONEncoder().encode(forecast)
+            self.failedAt = nil
+            self.phase = .idle
+        }
+    }
+}
+
+enum OpenMeteo {
+    // A request URL contains the rounded coordinates. Persist only the decoded forecast.
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 25
+        return URLSession(configuration: config)
+    }()
+
+    static func load(_ url: URL) async throws -> Data {
+        let (data, response) = try await session.data(from: url)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        return data
+    }
+
+    static func url(for coordinate: CLLocationCoordinate2D) -> URL? {
         var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         let locale = Locale(identifier: "en_US_POSIX")
         components.queryItems = [
-            URLQueryItem(name: "latitude", value: String(format: "%.2f", locale: locale, location.coordinate.latitude)),
-            URLQueryItem(name: "longitude", value: String(format: "%.2f", locale: locale, location.coordinate.longitude)),
+            URLQueryItem(name: "latitude", value: String(format: "%.2f", locale: locale, coordinate.latitude)),
+            URLQueryItem(name: "longitude", value: String(format: "%.2f", locale: locale, coordinate.longitude)),
             URLQueryItem(name: "current", value: "temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m"),
-            URLQueryItem(name: "hourly", value: "temperature_2m,precipitation_probability,weather_code"),
-            URLQueryItem(name: "forecast_days", value: "2"),
+            URLQueryItem(name: "hourly", value: "temperature_2m,precipitation_probability,weather_code,is_day"),
+            URLQueryItem(name: "forecast_hours", value: "13"),
+            URLQueryItem(name: "timeformat", value: "unixtime"),
             URLQueryItem(name: "timezone", value: "auto"),
         ]
-        guard let url = components.url else { return }
-        let id = UUID()
-        requestID = id
-        task?.cancel()
-        isLoading = true
-        message = "Loading forecast…"
-        task = URLSession.shared.dataTask(with: url) { [weak self] data, response, error in
-            guard let self else { return }
-            let result: Result<IslandWeather, Error> = Result {
-                if let error { throw error }
-                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), let data else {
-                    throw URLError(.badServerResponse)
-                }
-                let decoded = try JSONDecoder().decode(OpenMeteoResponse.self, from: data)
-                let hours = Self.forecastIndices(times: decoded.hourly.time, current: decoded.current.time)
-                    .compactMap { index -> IslandWeather.Hour? in
-                        let time = decoded.hourly.time[index]
-                        guard let temperature = decoded.hourly.temperature2m[safe: index],
-                              let code = decoded.hourly.weatherCode[safe: index] else { return nil }
-                        return IslandWeather.Hour(
-                            id: "\(time)-\(index)", time: Self.hourLabel(time), temperature: temperature,
-                            code: code, precipitationChance: decoded.hourly.precipitationProbability[safe: index] ?? 0
-                        )
-                    }
-                return IslandWeather(
-                    temperature: decoded.current.temperature2m, apparentTemperature: decoded.current.apparentTemperature,
-                    code: decoded.current.weatherCode, windSpeed: decoded.current.windSpeed10m,
-                    isDay: decoded.current.isDay == 1, hours: hours
-                )
-            }
-            DispatchQueue.main.async {
-                guard self.requestID == id else { return }
-                self.task = nil
-                self.isLoading = false
-                switch result {
-                case .success(let weather): self.weather = weather; self.message = "Updated now"
-                case .failure: self.weather = nil; self.message = "Forecast unavailable — try again"
-                }
-            }
+        return components.url
+    }
+
+    static func decode(_ data: Data, at date: Date) throws -> IslandWeather {
+        let response = try JSONDecoder().decode(OpenMeteoResponse.self, from: data)
+        let current = response.current
+        let hourly = response.hourly
+        // Keep each hour aligned with its fields, even if a measurement is missing.
+        let hours = hourly.time.indices.compactMap { index -> IslandWeather.Hour? in
+            guard let temperature = hourly.temperature2m[safe: index],
+                  let code = hourly.weatherCode[safe: index],
+                  let day = hourly.isDay[safe: index] else { return nil }
+            return IslandWeather.Hour(
+                time: Date(timeIntervalSince1970: hourly.time[index]), temperature: temperature,
+                code: code, isDay: day == 1, precipitationChance: hourly.precipitationProbability[safe: index]
+            )
         }
-        task?.resume()
-    }
-
-    /// Both arrays use the forecast location's ISO local time. Keep original indexes
-    /// for the parallel temperature, condition and precipitation fields.
-    static func forecastIndices(times: [String], current: String) -> [Int] {
-        Array(times.indices.filter { times[$0] >= current }.prefix(6))
-    }
-
-    private static func hourLabel(_ apiTime: String) -> String {
-        let clock = apiTime.split(separator: "T").last.map(String.init) ?? apiTime
-        let parts = clock.split(separator: ":")
-        guard let hour = Int(parts.first ?? "") else { return clock }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US")
-        formatter.dateFormat = "h a"
-        return formatter.string(from: Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) ?? Date())
+        return IslandWeather(
+            updatedAt: date, temperature: current.temperature2m, apparentTemperature: current.apparentTemperature,
+            code: current.weatherCode, windSpeed: current.windSpeed10m, isDay: current.isDay == 1, hours: hours
+        )
     }
 }
 
 private struct OpenMeteoResponse: Decodable {
     struct Current: Decodable {
-        let time: String
         let temperature2m: Double
         let apparentTemperature: Double
         let weatherCode: Int
         let isDay: Int
         let windSpeed10m: Double
         enum CodingKeys: String, CodingKey {
-            case time
             case temperature2m = "temperature_2m", apparentTemperature = "apparent_temperature"
             case weatherCode = "weather_code", isDay = "is_day", windSpeed10m = "wind_speed_10m"
         }
     }
     struct Hourly: Decodable {
-        let time: [String]
-        let temperature2m: [Double]
-        let precipitationProbability: [Int]
-        let weatherCode: [Int]
+        let time: [TimeInterval]
+        let isDay: [Int?]
+        let temperature2m: [Double?]
+        let precipitationProbability: [Int?]
+        let weatherCode: [Int?]
         enum CodingKeys: String, CodingKey {
             case time, temperature2m = "temperature_2m", precipitationProbability = "precipitation_probability"
-            case weatherCode = "weather_code"
+            case weatherCode = "weather_code", isDay = "is_day"
         }
     }
     let current: Current
@@ -233,71 +352,7 @@ private struct OpenMeteoResponse: Decodable {
 }
 
 private extension Array {
-    subscript(safe index: Index) -> Element? { indices.contains(index) ? self[index] : nil }
-}
-
-struct WeatherCard: View {
-    @ObservedObject var module: WeatherModule
-
-    var body: some View {
-        Group {
-            if let weather = module.weather {
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 7) {
-                        Image(systemName: weather.symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(UI.info)
-                            .frame(width: 28, height: 28).background(UI.tileFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Current location").font(UI.metaFont).foregroundStyle(UI.secondaryText)
-                            Text(weather.description).font(UI.title(11))
-                        }
-                        Spacer(minLength: 2)
-                        Text("\(Int(weather.temperature.rounded()))°").font(UI.numeral(23)).monospacedDigit()
-                        IconButton(symbol: "arrow.clockwise", size: 22, help: "Refresh weather") { module.refresh() }
-                    }
-                    HStack(spacing: 5) {
-                        weatherDetail("Feels", "\(Int(weather.apparentTemperature.rounded()))°", symbol: "person.fill")
-                        weatherDetail("Wind", "\(Int(weather.windSpeed.rounded())) km/h", symbol: "wind")
-                    }
-                    if !weather.hours.isEmpty {
-                        HStack(spacing: 3) {
-                            ForEach(weather.hours) { hour in
-                                VStack(spacing: 3) {
-                                    Text(hour.time).font(.system(size: 8, weight: .medium)).foregroundStyle(UI.tertiaryText)
-                                    Image(systemName: IslandWeather.symbol(for: hour.code)).font(.system(size: 10, weight: .medium)).foregroundStyle(UI.secondaryText)
-                                    Text("\(Int(hour.temperature.rounded()))°").font(.system(size: 9, weight: .semibold, design: .rounded))
-                                    Text(hour.precipitationChance > 0 ? "\(hour.precipitationChance)%" : " ")
-                                        .font(.system(size: 7.5, weight: .medium, design: .rounded)).foregroundStyle(UI.info)
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                        }
-                    }
-                }
-            } else {
-                HStack(spacing: 8) {
-                    Image(systemName: module.isLoading ? "location.fill" : "cloud.sun.fill").font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(UI.info).frame(width: 26, height: 26).background(UI.tileFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Local Weather").font(UI.title(10.5))
-                        Text(module.message).font(UI.body(9)).foregroundStyle(UI.secondaryText).lineLimit(2)
-                    }
-                    Spacer(minLength: 2)
-                    PillButton(title: module.isLoading ? "Loading" : "Load", symbol: "location.fill", small: true) { module.refresh() }
-                        .disabled(module.isLoading)
-                }
-            }
-        }
-        .islandCard(padding: UI.cardPadding)
-    }
-
-    private func weatherDetail(_ label: String, _ value: String, symbol: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 8.5, weight: .semibold))
-            Text(label).font(.system(size: 8.5, weight: .medium))
-            Spacer(minLength: 0)
-            Text(value).font(.system(size: 8.5, weight: .semibold, design: .rounded)).monospacedDigit()
-        }
-        .foregroundStyle(UI.secondaryText).padding(.horizontal, 6).padding(.vertical, 4)
-        .background(UI.tileFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    subscript<Value>(safe index: Index) -> Value? where Element == Value? {
+        indices.contains(index) ? self[index] : nil
     }
 }

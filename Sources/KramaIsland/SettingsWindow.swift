@@ -833,6 +833,9 @@ struct SettingsView: View {
         .onChange(of: settings.batteryAlertsEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.calendarEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.weatherEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
+        .onChange(of: settings.weatherAutoRefresh) { enabled in
+            if !enabled { IslandState.shared?.weather.cancelAutomaticUpdate() }
+        }
         .onChange(of: settings.timerEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.timerLiveActivityEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
         .onChange(of: settings.downloadLiveActivityEnabled) { _ in NotificationCenter.default.post(name: .notchModulesChanged, object: nil) }
@@ -1084,9 +1087,18 @@ struct SettingsView: View {
             SettingToggleRow(
                 symbol: "cloud.sun.fill", tint: .blue,
                 title: "Local Weather",
-                subtitle: "Load or refresh to send rounded coordinates to Open-Meteo",
+                subtitle: "Open-Meteo uses your approximate location. Turning Weather off clears the saved forecast.",
                 isOn: $settings.weatherEnabled
             )
+            if settings.weatherEnabled {
+                SettingDivider()
+                SettingToggleRow(
+                    symbol: "arrow.triangle.2.circlepath", tint: .cyan,
+                    title: "Auto-update weather",
+                    subtitle: "Send rounded coordinates to Open-Meteo every 30 minutes while Weather is open. Hover previews use saved data.",
+                    isOn: $settings.weatherAutoRefresh
+                )
+            }
             SettingDivider()
             SettingToggleRow(
                 symbol: "timer", tint: .orange,
@@ -1788,7 +1800,7 @@ struct SettingsView: View {
                         let alert = NSAlert()
                         alert.alertStyle = .warning
                         alert.messageText = "Delete notes, tasks and history?"
-                        alert.informativeText = "This clears Quick Notes, tasks, clipboard history, alerts, agent activity, launcher recents, imported lyrics, pinned Shortcuts and Shelf references. Pocket copies and original files stay on disk."
+                        alert.informativeText = "This clears Quick Notes, tasks, clipboard history, alerts, agent activity, launcher recents, imported lyrics, pinned Shortcuts and Shelf references. It also clears the saved forecast and turns off automatic weather updates. Pocket copies and original files stay on disk."
                         alert.addButton(withTitle: "Cancel")
                         alert.addButton(withTitle: "Delete Data").hasDestructiveAction = true
                         guard alert.runModal() == .alertSecondButtonReturn else { return }

@@ -486,6 +486,7 @@ final class IslandState: ObservableObject {
             self.agentFeed.clear()
             self.mediaController.lyrics.removeAll()
             self.subtitles.clearCache()
+            self.weather.stop()
             self.settings.pinnedShortcuts = []
             self.shelf.clear()
             self.notes.clear()

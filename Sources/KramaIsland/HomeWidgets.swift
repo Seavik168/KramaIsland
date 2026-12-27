@@ -87,7 +87,7 @@ struct HomeGrid: View {
         case .tasks:
             HomeTasks(store: state.tasks) { open(.tasks) }
         case .weather:
-            HomeWeather(module: state.weather)
+            WeatherCard(module: state.weather, now: now, style: preview ? .preview : .home)
         case .notes:
             HomeNotes(notes: state.notes, preview: preview,
                       open: { open(.notes) }, activate: { open(.home) })
@@ -471,33 +471,6 @@ private struct HomeTasks: View {
                         }
                     }
                 }.frame(height: 46, alignment: .top)
-            }
-        }
-    }
-}
-
-private struct HomeWeather: View {
-    @ObservedObject var module: WeatherModule
-
-    var body: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("Weather").font(UI.title(12))
-                Spacer()
-                IconButton(symbol: "arrow.clockwise", help: "Refresh local weather", action: module.refresh)
-                    .disabled(module.isLoading)
-            }
-            if let weather = module.weather {
-                HStack(spacing: 7) {
-                    Image(systemName: weather.symbol).font(.system(size: 21)).symbolRenderingMode(.multicolor)
-                    Text("\(Int(weather.temperature.rounded()))°").font(UI.numeral(22))
-                    Text(weather.description).font(UI.body(11)).foregroundStyle(UI.secondaryText)
-                    Spacer(minLength: 0)
-                }
-            } else {
-                Button(module.message, action: module.refresh).buttonStyle(.plain)
-                    .font(UI.body(11)).foregroundStyle(UI.secondaryText).disabled(module.isLoading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

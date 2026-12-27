@@ -488,4 +488,67 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(state.geometry(for: id).floatsBelowMenu, true)
         XCTAssertEqual(state.renderedSurfaceSize(for: id).width, state.layout(for: id).surfaceWidth(state.geometry(for: id)), accuracy: 1)
     }
+
+    @MainActor
+    func testMusicSubtitlesToShelfWidthTransitionReportsAccurateSurfaceSize() throws {
+        _ = NSApplication.shared
+        let defaults = UserDefaults.standard
+        let original = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
+
+        defaults.setVolatileDomain([
+            "islandWidth": 1024, "islandHeight": 244, "islandDisplaySizesJSON": "",
+            "shadeStartTab": "home", "showWidgetsOnHover": true,
+            "compactDock": true, "compactDockStyle": "icons",
+            "translucentShade": true, "mediaEnabled": true, "shelfEnabled": true,
+            "haptics": false, "sounds": false,
+            "timerLiveActivityEnabled": false, "downloadLiveActivityEnabled": false,
+        ], forName: UserDefaults.argumentDomain)
+        AppSettings.shared.objectWillChange.send()
+
+        let state = IslandState()
+        state.timer.onActivityChange = { _ in }
+        state.seedDemo()
+        let id = state.activeDisplayID
+        state.managedDisplayIDs = [id]
+        let frame = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        state.geometries[id] = NotchGeometry(displayID: id, frame: frame, visibleFrame: frame, safeTop: 32,
+                                             cameraWidth: 185, builtInTouch: false, placement: "edge")
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1160, height: 680), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.ignoresMouseEvents = true
+        window.setFrameOrigin(NSPoint(x: -40000, y: -40000))
+        window.alphaValue = 0.01
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        let host = NSHostingView(rootView: NotchView(state: state, displayID: id))
+        host.sizingOptions = []
+        window.contentView = host
+
+        state.openShade(tab: .music)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.55))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(state.renderedSurfaceSize(for: id).width, 432, accuracy: 1, "music")
+
+        state.musicSubtitlesOpen = true
+        state.objectWillChange.send()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.55))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(state.renderedSurfaceSize(for: id).width, 736, accuracy: 1, "music-subtitles")
+
+        state.musicSubtitlesExpanded = true
+        state.objectWillChange.send()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.55))
+        host.layoutSubtreeIfNeeded()
+
+        state.musicSubtitlesExpanded = false
+        state.musicSubtitlesOpen = false
+        state.objectWillChange.send()
+        state.openShade(tab: .shelf)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.85))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(state.renderedSurfaceSize(for: id).width, 568, accuracy: 1, "shelf after subtitles")
+    }
 }

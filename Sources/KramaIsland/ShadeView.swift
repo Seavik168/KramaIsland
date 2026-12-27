@@ -10,7 +10,6 @@ struct ShadeContent: View {
     @ObservedObject var notes: QuickNotesStore
     @ObservedObject var clipboard: ClipboardHistory
     @ObservedObject var calendar: CalendarModule
-    @ObservedObject var weather: WeatherModule
     @ObservedObject var status: SystemStatus
     @ObservedObject var notificationWatcher: NotificationWatcher
     @ObservedObject private var brightness = DisplayBrightnessController.shared
@@ -46,7 +45,6 @@ struct ShadeContent: View {
         self.notes = state.notes
         self.clipboard = state.clipboard
         self.calendar = state.calendar
-        self.weather = state.weather
         self.status = state.status
         self.notificationWatcher = state.notificationWatcher
     }
@@ -76,7 +74,7 @@ struct ShadeContent: View {
         case .controls: return min(scrollH, 270)
         case .notifications: return min(scrollH, 228)
         case .shelf: return min(scrollH, 196)
-        case .agents: return min(scrollH, 184)
+        case .agents: return min(scrollH, 360)
         case .notes: return min(scrollH, 230)
         case .tasks: return min(scrollH, 216)
         }
@@ -400,7 +398,9 @@ struct ShadeContent: View {
                     if showWidgets {
                         if settings.timerEnabled && !state.timer.isActive { TimerCard(engine: state.timer) }
                         if settings.calendarEnabled, calendar.next != nil || calendar.canAsk { CalendarRow(calendar: calendar) }
-                        if settings.weatherEnabled { WeatherCard(module: weather) }
+                        if settings.weatherEnabled {
+                            WeatherCard(module: state.weather, now: now, style: .controls).islandCard()
+                        }
                     }
                 }
             }
@@ -2110,6 +2110,7 @@ struct FloatingNavigationDock: View {
     @ObservedObject var state: IslandState
     let displayID: CGDirectDisplayID
     let preview: Bool
+    let isVisible: Bool
     @ObservedObject var settings = AppSettings.shared
     @ObservedObject var shelf: ShelfStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2117,10 +2118,11 @@ struct FloatingNavigationDock: View {
     @Namespace private var navigationMotion
     @State private var hoveredTab: ShadeTab?
 
-    init(state: IslandState, displayID: CGDirectDisplayID, preview: Bool = false) {
+    init(state: IslandState, displayID: CGDirectDisplayID, preview: Bool = false, isVisible: Bool = true) {
         self.state = state
         self.displayID = displayID
         self.preview = preview
+        self.isVisible = isVisible
         self.shelf = state.shelf
     }
 
@@ -2165,7 +2167,11 @@ struct FloatingNavigationDock: View {
         .frame(height: layout.dockBarHeight)
         .background {
             if settings.islandTheme == .liquidGlass {
-                Capsule().fill(.clear).liquidGlassCapsule(tint: UI.glassObsidianMid.opacity(0.24), interactive: true)
+                Capsule().fill(.clear).liquidGlassCapsule(
+                    tint: UI.glassObsidianMid.opacity(0.24),
+                    interactive: true,
+                    alpha: isVisible ? 1 : 0
+                )
             } else {
                 Capsule().fill(UI.normalDockSurface)
                     .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 0.8))
@@ -2184,10 +2190,12 @@ struct FloatingNavigationDock: View {
                     .fill(Color.black)
                     .shadow(color: .black.opacity(0.36), radius: 9, y: 3)
                     .clipShape(InverseCapsuleShadowMask(), style: FillStyle(eoFill: true))
+                    .opacity(isVisible ? 1 : 0)
             } else {
                 Capsule()
                     .fill(Color.black)
                     .shadow(color: .black.opacity(0.40), radius: 8, y: 3)
+                    .opacity(isVisible ? 1 : 0)
             }
         }
         .fixedSize()

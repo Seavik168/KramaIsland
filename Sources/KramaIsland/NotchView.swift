@@ -185,26 +185,41 @@ struct NotchView: View {
             return true
         }
         // The dock has its own layout slot, outside the shell clip. Keep the slot present at
-        // zero height so it follows the animated edge even on the first frame of an interruption.
+        // zero height so it follows the animated edge even on the first frame of an interruption,
+        // while zIndex keeps the morphing shell cleanly above the tucking dock.
         return VStack(spacing: 0) {
             shell
-            FloatingNavigationDock(state: state, displayID: displayID, preview: layout.mode == .expanded)
-                .scaleEffect(showDock || effectiveReduceMotion ? 1 : 0.94, anchor: .top)
-                .opacity(showDock ? 1 : 0)
-                .offset(y: showDock ? layout.dockSpacing : 3)
-                .disabled(!showDock)
-                .allowsHitTesting(showDock)
-                .accessibilityHidden(!showDock)
-                .frame(height: layout.dockInset, alignment: .top)
+                .zIndex(1)
+            FloatingNavigationDock(
+                state: state,
+                displayID: displayID,
+                preview: layout.mode == .expanded,
+                isVisible: showDock
+            )
+            .scaleEffect(showDock || effectiveReduceMotion ? 1 : 0.94, anchor: .top)
+            .opacity(showDock ? 1 : 0)
+            .offset(y: showDock ? layout.dockSpacing : (effectiveReduceMotion ? layout.dockSpacing : 2))
+            .disabled(!showDock)
+            .allowsHitTesting(showDock)
+            .accessibilityHidden(!showDock)
+            .frame(width: layout.surfaceWidth(g), height: layout.dockInset, alignment: .top)
+            .zIndex(0)
         }
-        .frame(width: layout.surfaceWidth(g))
-        .animation(horizontalAnim, value: layout.surfaceWidth(g))
         .environment(\.christmasAccent, seasonal ? ChristmasPalette.silver : nil)
         .environment(\.islandTheme, settings.islandTheme)
-        .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
-            state.setRenderedSurfaceSize(size, for: displayID)
-        }
         .animation(surfaceAnim, value: layout)
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { state.setRenderedSurfaceSize(proxy.size, for: displayID) }
+                    .onChange(of: proxy.size) { state.setRenderedSurfaceSize($0, for: displayID) }
+                    .onChange(of: layout.surfaceWidth(g)) { w in
+                        if abs(state.renderedSurfaceSize(for: displayID).width - w) > 0.5 {
+                            state.setRenderedSurfaceSize(CGSize(width: w, height: proxy.size.height), for: displayID)
+                        }
+                    }
+            }
+        )
     }
 
     @ViewBuilder
